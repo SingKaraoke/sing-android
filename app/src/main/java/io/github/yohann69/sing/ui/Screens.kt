@@ -82,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -297,7 +298,7 @@ fun NowPlayingScreen(vm: PadViewModel, wide: Boolean) {
                         i?.takeIf { pause == null }?.let { l?.lines?.getOrNull(it)?.translation }?.let { tr ->
                             Text(tr, style = LyricStyle.copy(fontSize = 18.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), color = Ember.accentSoft)
                         }
-                        val next = (i?.let { l?.lines?.getOrNull(it + 1) } ?: l?.lines?.firstOrNull()?.takeIf { i == null })?.takeIf { pause == null }
+                        val next = (i?.let { idx -> l?.lines?.getOrNull(idx + 1)?.takeIf { !l.hasBreak(idx + 1) } } ?: l?.lines?.firstOrNull()?.takeIf { i == null && !l.hasBreak(0) })?.takeIf { pause == null }
                         next?.let { Text(it.text, style = LyricStyle.copy(fontSize = 18.sp), color = Ember.text.copy(alpha = 0.5f)) }
                         Spacer(Modifier.height(10.dp))
                         val dur = (np.entry.song.durationMs / 1000.0).coerceAtLeast(1.0)
@@ -879,13 +880,21 @@ fun voiceColor(l: io.github.yohann69.sing.protocol.Lyrics, line: LyricLine, on: 
 /** Three dots that breathe and fill across a pause in the singing. */
 @Composable
 fun PauseDots(progress: Double, size: Int = 14) {
+    // Like Apple Music: the dots grow in, fill one by one while breathing, swell, then shrink away
+    // just before the next line. Everything follows the song's progress, so nothing pops.
     val breathe by androidx.compose.animation.core.rememberInfiniteTransition(label = "pause").animateFloat(
-        0.92f, 1.08f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "breathe")
-    Row(horizontalArrangement = Arrangement.spacedBy((size * 0.85).dp), modifier = Modifier.padding(vertical = 14.dp)) {
+        0.93f, 1.07f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "breathe")
+    fun ease(x: Double) = (x * x * (3 - 2 * x)).toFloat()
+    val enter = ease((progress / 0.06).coerceIn(0.0, 1.0))
+    val swell = ease(((progress - 0.88) / 0.06).coerceIn(0.0, 1.0))
+    val leave = ease(((progress - 0.94) / 0.06).coerceIn(0.0, 1.0))
+    val group = (0.6f + 0.4f * enter) * (1f + 0.14f * swell) * (1f - 0.85f * leave)
+    val fillPart = (progress / 0.9).coerceAtMost(1.0)
+    Row(horizontalArrangement = Arrangement.spacedBy((size * 0.85).dp), modifier = Modifier.padding(vertical = 14.dp).graphicsLayer { scaleX = group; scaleY = group; alpha = enter * (1f - leave) }) {
         for (i in 0 until 3) {
-            val fill = (progress * 3 - i).coerceIn(0.0, 1.0).toFloat()
+            val fill = (fillPart * 3 - i).coerceIn(0.0, 1.0).toFloat()
             val sc = (0.82f + 0.18f * fill) * breathe
-            Box(Modifier.size((size * sc).dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f + 0.73f * fill)))
+            Box(Modifier.size(size.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(CircleShape).background(Color.White.copy(alpha = 0.22f + 0.73f * fill)))
         }
     }
 }

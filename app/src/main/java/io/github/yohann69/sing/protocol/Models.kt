@@ -408,12 +408,18 @@ data class Lyrics(val kind: LyricsKind, val source: String, val language: String
     /** During a pause of several seconds, how far through it we are (0 to 1); null while singing or just before the next line. */
     fun breakProgress(t: Double): Double? {
         val next = lines.indexOfFirst { it.start > t }.takeIf { it >= 0 } ?: return null
-        val prevEnd = if (next > 0) lines[next - 1].end else 0.0
-        if (lines[next].start - prevEnd < 4.5) return null
-        val start = if (next > 0) prevEnd + 0.6 else 0.0
-        val resume = lines[next].start - 1.4
+        if (!hasBreak(next)) return null
+        val start = if (next > 0) lines[next - 1].end + 0.4 else 0.0
+        val resume = lines[next].start - 1.0
         if (t < start || t >= resume) return null
         return (t - start) / maxOf(0.5, resume - start)
+    }
+
+    /** True when the dots stand between line i - 1 and line i (or before the first line). */
+    fun hasBreak(i: Int): Boolean {
+        val line = lines.getOrNull(i) ?: return false
+        val prevEnd = if (i > 0) lines[i - 1].end else 0.0
+        return line.start - prevEnd >= 4.5
     }
 
     /** Which voice sings this line when there are two or more; null otherwise. */
