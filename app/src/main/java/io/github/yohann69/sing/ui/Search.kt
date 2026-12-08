@@ -185,7 +185,8 @@ fun SongSheet(vm: PadViewModel, s: SongSummary, dismiss: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var battle by remember { mutableStateOf(false) }
     if (editing) SongSettingsDialog(vm, s.id) { editing = false }
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF1A120E)) {
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF1A120E), contentColor = Ember.text) {
+        HideSystemBars()
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Artwork(vm, s, 88, 18)

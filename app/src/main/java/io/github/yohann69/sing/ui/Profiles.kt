@@ -100,6 +100,7 @@ fun ProfileDialog(vm: PadViewModel, dismiss: () -> Unit) {
     LaunchedEffect(singer.id) { year = runCatching { vm.client?.singerStats(singer.id) }.getOrNull()?.year }
     fun save(n: SingerPrefs) { p = n; scope.launch { runCatching { vm.client?.updateSingerPrefs(singer.id, n) }.onFailure { vm.showToast(it.message ?: "") } } }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        HideSystemBars()
         Box(Modifier.fillMaxSize().background(Ember.background)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item { Row(verticalAlignment = Alignment.CenterVertically) { Text(singer.name, style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f)); IconButton(dismiss) { Icon(Icons.Rounded.Close, "Close") } } }
@@ -175,6 +176,7 @@ fun TeleprompterDialog(vm: PadViewModel, dismiss: () -> Unit) {
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(33) } }
     val pos = state.nowPlaying.estimatedPositionMs(now) / 1000.0
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        HideSystemBars()
         Box(Modifier.fillMaxSize()) {
             BlobBackground(state.nowPlaying.entry?.song?.palette)
             Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

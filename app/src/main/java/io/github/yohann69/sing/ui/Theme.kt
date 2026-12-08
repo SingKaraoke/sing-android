@@ -102,3 +102,17 @@ fun BlobBackground(palette: List<String>?, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)))
     }
 }
+
+/** Dialogs and sheets get their own window, which shows the system bars again unless told not to. */
+@Composable
+fun HideSystemBars() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        val window = generateSequence(view.parent) { it.parent }.filterIsInstance<androidx.compose.ui.window.DialogWindowProvider>().firstOrNull()?.window
+        if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        onDispose {}
+    }
+}

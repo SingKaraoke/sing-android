@@ -50,7 +50,9 @@ fun LivePanel(vm: PadViewModel, start: LiveTab, dismiss: () -> Unit) {
         onDismissRequest = dismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color(0xFF1A120E),
+        contentColor = Ember.text,
     ) {
+        HideSystemBars()
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LiveTab.entries.forEach { t ->

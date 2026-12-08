@@ -99,6 +99,7 @@ fun OwnerDialog(vm: PadViewModel, dismiss: () -> Unit) {
     LaunchedEffect(overview) { if (overview != null) models = runCatching { vm.client?.models() }.getOrNull() ?: emptyList() }
     LaunchedEffect(overview) { if (overview != null) audit = runCatching { vm.client?.auditLog() }.getOrNull() ?: emptyList() }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        HideSystemBars()
         Box(Modifier.fillMaxSize().background(Ember.background)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
