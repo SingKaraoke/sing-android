@@ -33,7 +33,7 @@ fun QueuePage(vm: PadViewModel) {
                 else Text(tr("Swipe a song sideways to remove it."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f), modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
             }
             itemsIndexed(state.queue, key = { _, e -> e.id }) { i, e ->
-                val canRemove = vm.isHost || e.addedBy == saved?.padID
+                val canRemove = vm.canControlLive || e.addedBy == saved?.padID
                 if (!canRemove) QueueRow(vm, i, e)
                 else {
                     val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v != SwipeToDismissBoxValue.Settled) vm.remove(e.id); true })

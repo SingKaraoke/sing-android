@@ -99,7 +99,7 @@ private fun SettingsHome(vm: PadViewModel, openPanel: (LiveTab) -> Unit, open: (
                 profiles.forEach { pr -> AssistChip({ scope.launch { runCatching { vm.client?.applySettingsProfile(pr.name) }; vm.showToast("${pr.name} settings on") } }, { Text(pr.name) }) }
             }
         }
-        items(SettingsPage.entries.filter { !it.hostOnly || vm.isHost }) { p ->
+        items(SettingsPage.entries.filter { !it.hostOnly || vm.isHost || (vm.canControlLive && it in listOf(SettingsPage.Sound, SettingsPage.Party)) }) { p ->
             ListItem(
                 headlineContent = { Text(tr(p.title), fontWeight = FontWeight.SemiBold) },
                 supportingContent = { Text(tr(p.detail)) },

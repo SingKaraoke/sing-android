@@ -155,6 +155,8 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val isHost get() = _saved.value?.role == PadRole.host
+    /** Transport, volumes, effects, sync, key and queue: hosts, and guests when the owner allows it. */
+    val canControlLive get() = isHost || _state.value.settings.privacy.guestsControlLive
 
     fun showToast(t: String) { _toast.value = t }
     fun clearToast() { _toast.value = null }

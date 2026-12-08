@@ -255,11 +255,11 @@ fun QueueRow(vm: PadViewModel, i: Int, e: QueueEntry) {
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 e.estimatedStart?.let { Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.toLong())), style = MaterialTheme.typography.labelMedium) }
-                if (vm.isHost) {
+                if (vm.canControlLive) {
                     IconButton({ vm.move(e.id, (i - 1).coerceAtLeast(0)) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Move up") }
                     IconButton({ vm.move(e.id, i + 1) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Move down") }
                 }
-                if (vm.isHost || e.addedBy == saved?.padID) IconButton({ vm.remove(e.id) }) { Icon(Icons.Rounded.Close, "Remove") }
+                if (vm.canControlLive || e.addedBy == saved?.padID) IconButton({ vm.remove(e.id) }) { Icon(Icons.Rounded.Close, "Remove") }
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

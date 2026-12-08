@@ -206,7 +206,7 @@ fun SongSheet(vm: PadViewModel, s: SongSummary, dismiss: () -> Unit) {
             if (picked.size >= 2) Row(verticalAlignment = Alignment.CenterVertically) { Text(tr("Battle: take turns, best score wins"), Modifier.weight(1f)); Switch(battle, { battle = it }) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button({ vm.enqueue(s, picked.toList(), false, battle); dismiss() }, Modifier.weight(1f).height(52.dp)) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(6.dp)); Text(tr("Add to queue")) }
-                if (vm.isHost) FilledTonalButton({ vm.enqueue(s, picked.toList(), true); dismiss() }, Modifier.weight(1f).height(52.dp)) { Icon(Icons.Rounded.SkipNext, null); Spacer(Modifier.width(6.dp)); Text(tr("Play next")) }
+                if (vm.canControlLive) FilledTonalButton({ vm.enqueue(s, picked.toList(), true); dismiss() }, Modifier.weight(1f).height(52.dp)) { Icon(Icons.Rounded.SkipNext, null); Spacer(Modifier.width(6.dp)); Text(tr("Play next")) }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton({ vm.toggleWish(s.id) }) { Text(tr(if (s.id in wishes) "On my list ✓" else "Want to sing")) }

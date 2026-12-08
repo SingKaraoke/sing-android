@@ -197,7 +197,7 @@ data class SingSettings(
 )
 
 @Serializable
-data class PrivacySettings(val familyMode: Boolean = false, val keepHistory: Boolean = true, val guestsSeeStats: Boolean = true, val guestsCanRequest: Boolean = true, val guestsCanCreateSingers: Boolean = true)
+data class PrivacySettings(val familyMode: Boolean = false, val keepHistory: Boolean = true, val guestsSeeStats: Boolean = true, val guestsCanRequest: Boolean = true, val guestsCanCreateSingers: Boolean = true, val guestsControlLive: Boolean = true, val appsJoinAsHost: Boolean = true)
 
 @Serializable
 data class SongSettings(val lyricOffsetMs: Int = 0, val defaultGuideVocal: Double? = null, val keyShift: Int = 0, val tempo: Double = 1.0, val hiddenInFamilyMode: Boolean = false, val pinned: Boolean = false)

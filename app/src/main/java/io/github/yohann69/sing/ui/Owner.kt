@@ -183,6 +183,8 @@ fun OwnerDialog(vm: PadViewModel, dismiss: () -> Unit) {
                 item { OwnerToggle(tr("Save history and stats"), s.privacy.keepHistory) { v -> vm.updateOwnerSettings { it.copy(privacy = it.privacy.copy(keepHistory = v)) } } }
                 item { OwnerToggle(tr("Guests can see stats"), s.privacy.guestsSeeStats) { v -> vm.updateOwnerSettings { it.copy(privacy = it.privacy.copy(guestsSeeStats = v)) } } }
                 item { OwnerToggle(tr("Guests can request songs"), s.privacy.guestsCanRequest) { v -> vm.updateOwnerSettings { it.copy(privacy = it.privacy.copy(guestsCanRequest = v)) } } }
+                item { OwnerToggle(tr("Guests control the live show (volumes, effects, sync, key, queue)"), s.privacy.guestsControlLive) { v -> vm.updateOwnerSettings { it.copy(privacy = it.privacy.copy(guestsControlLive = v)) } } }
+                item { OwnerToggle(tr("The Sing! app joins as host with the TV's QR code"), s.privacy.appsJoinAsHost) { v -> vm.updateOwnerSettings { it.copy(privacy = it.privacy.copy(appsJoinAsHost = v)) } } }
                 item { OwnerToggle(tr("Guests can add themselves"), s.privacy.guestsCanCreateSingers) { v -> vm.updateOwnerSettings { it.copy(privacy = it.privacy.copy(guestsCanCreateSingers = v)) } } }
                 item { Text(tr("Network"), style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(top = 16.dp)) }
                 item { Stepper(tr("Paired devices allowed"), s.network.maxPads.toDouble(), if (s.network.maxPads == 0) "No limit" else "${s.network.maxPads}", 1.0) { v -> vm.updateOwnerSettings { it.copy(network = it.network.copy(maxPads = v.toInt())) } } }

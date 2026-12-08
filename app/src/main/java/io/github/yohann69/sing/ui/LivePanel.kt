@@ -67,7 +67,7 @@ fun LivePanel(vm: PadViewModel, start: LiveTab, dismiss: () -> Unit) {
                     }
                 }
             }
-            if (!vm.isHost) Text(tr("Only host pads can change these. Ask the host, or pair as host."),
+            if (!vm.canControlLive) Text(tr("Only host pads can change these. Ask the host, or pair as host."),
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f))
             HorizontalPager(pager, Modifier.fillMaxWidth().heightIn(min = 380.dp, max = 560.dp), verticalAlignment = Alignment.Top) { page ->
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -88,7 +88,7 @@ private fun SoundTab(vm: PadViewModel) {
     val state by vm.state.collectAsState()
     val p = state.settings.playback
     val np = state.nowPlaying
-    val host = vm.isHost
+    val host = vm.canControlLive
     LiveSlider(tr("Guide vocal"), Icons.Rounded.RecordVoiceOver, np.guideVocal, host, tr("The original singer, quietly under your voice")) { vm.guideVocal(it) }
     LiveSlider(tr("Music"), Icons.Rounded.LibraryMusic, p.musicVolume, host) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(musicVolume = v)) } }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -114,7 +114,7 @@ private fun SoundTab(vm: PadViewModel) {
 private fun EffectsTab(vm: PadViewModel) {
     val state by vm.state.collectAsState()
     val p = state.settings.playback
-    val host = vm.isHost
+    val host = vm.canControlLive
     val icons = mapOf("natural" to Icons.Rounded.Person, "studio" to Icons.Rounded.Mic, "hall" to Icons.Rounded.AccountBalance,
         "stadium" to Icons.Rounded.Stadium, "echo" to Icons.Rounded.SurroundSound, "radio" to Icons.Rounded.Radio)
     LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxWidth().heightIn(max = 240.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), userScrollEnabled = false) {
@@ -143,7 +143,7 @@ private fun EffectsTab(vm: PadViewModel) {
 private fun SyncTab(vm: PadViewModel) {
     val state by vm.state.collectAsState()
     val np = state.nowPlaying
-    val host = vm.isHost
+    val host = vm.canControlLive
     SyncCard(
         title = tr("Lyrics timing (this song)"),
         hint = tr("Lyrics show up too early? Tap Later. Too late? Tap Earlier. Saved for this song."),
@@ -195,7 +195,7 @@ private fun KeyTab(vm: PadViewModel) {
     val state by vm.state.collectAsState()
     val me by vm.singerId.collectAsState()
     val np = state.nowPlaying
-    val host = vm.isHost
+    val host = vm.canControlLive
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp)) {
         Text(tr("Key"), style = MaterialTheme.typography.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {

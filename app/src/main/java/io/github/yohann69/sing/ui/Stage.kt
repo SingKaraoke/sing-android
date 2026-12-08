@@ -54,7 +54,7 @@ fun StageScreen(vm: PadViewModel, wide: Boolean, openPanel: (LiveTab) -> Unit) {
                 SongHeader(vm) { prompter = true }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { StageLyrics(vm) }
                 SongProgress(vm)
-                if (vm.isHost) Transport(vm)
+                if (vm.canControlLive) Transport(vm)
                 QuickTiles(vm, openPanel)
                 Row(Modifier.fillMaxWidth().clickable { openPanel(LiveTab.Sync) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.KeyboardArrowUp, null, tint = Ember.text.copy(alpha = 0.6f))
@@ -221,7 +221,7 @@ fun MiniPlayer(vm: PadViewModel, onOpen: () -> Unit) {
             Text(np.entry?.song?.title ?: tr("Nothing playing"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(np.currentLine ?: np.entry?.song?.artist ?: tr("Queue a song"), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (vm.isHost && np.entry != null) {
+        if (vm.canControlLive && np.entry != null) {
             IconButton({ vm.transport("pause") }) { Icon(if (np.state == PlaybackState.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, tr("Play or pause")) }
             IconButton({ vm.transport("skip") }) { Icon(Icons.Rounded.SkipNext, tr("Next song")) }
         }
