@@ -108,20 +108,20 @@ fun SearchPage(vm: PadViewModel) {
                 if (h != null && q.isBlank()) {
                     item { Section(tr("Sounds like")) }
                     if (h.isEmpty()) item { Text(tr("No match. Hum the chorus a bit longer."), color = Ember.text.copy(alpha = 0.7f)) }
-                    items(h, key = { "h${it.id}" }) { s -> QuickSongRow(vm, s, s.artist, { song = s }) }
+                    items(h) { s -> QuickSongRow(vm, s, s.artist, { song = s }) }
                 } else if (q.isBlank() && !filtering) {
                     if (wishList.isNotEmpty()) {
                         item { Section(tr("Want to sing")) }
-                        items(wishList, key = { "w${it.id}" }) { s -> QuickSongRow(vm, s, tr("On your list"), { song = s }) }
+                        items(wishList) { s -> QuickSongRow(vm, s, tr("On your list"), { song = s }) }
                     }
                     item { Section(state.singers.firstOrNull { it.id == me }?.let { "${tr("For")} ${it.name}" } ?: tr("For you")) }
                     if (suggestions.isEmpty()) item { Text(tr("Sing a few songs and suggestions show up here."), color = Ember.text.copy(alpha = 0.7f)) }
-                    items(suggestions, key = { "s${it.song.id}" }) { s -> QuickSongRow(vm, s.song, s.reason, { song = s.song }) }
+                    items(suggestions) { s -> QuickSongRow(vm, s.song, s.reason, { song = s.song }) }
                 } else {
                     if (result.songs.isNotEmpty()) item { Section(if (filtering && q.isBlank()) tr("Songs") else tr("In the library")) }
-                    items(result.songs, key = { "r${it.id}" }) { s -> QuickSongRow(vm, s, s.artist, { song = s }) }
+                    items(result.songs) { s -> QuickSongRow(vm, s, s.artist, { song = s }) }
                     if (result.catalog.isNotEmpty()) item { Section(tr("Not in the library yet")) }
-                    items(result.catalog, key = { "c${it.id}" }) { t ->
+                    items(result.catalog) { t ->
                         ListItem(
                             headlineContent = { Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(t.artist, maxLines = 1) },
