@@ -171,7 +171,36 @@ data class PlaybackSettings(
     val keepRecordingsDays: Double = 30.0,
     val resultsMusic: Boolean = true,
     val resultsMusicVolume: Double = 0.6,
+    val micSourceGains: Map<String, Double> = emptyMap(),
+    val mutedMicSources: List<String> = emptyList(),
+    val autoTune: Double = 0.0,
+    val voicePitch: Double = 0.0,
+    val doubler: Double = 0.0,
+    val telephone: Double = 0.0,
+    val robot: Double = 0.0,
 )
+
+/** A voice input on the Mac: one of its mic inputs ("input-<n>") or a phone or tablet ("phone-<padID>"). */
+@Serializable
+data class MicSource(val id: String, val name: String, val kind: String, val padID: String? = null, val gain: Double = 1.0, val muted: Boolean = false)
+
+@Serializable
+data class SingerScore(
+    val id: String,
+    val padID: String? = null,
+    val singerID: Long? = null,
+    val name: String,
+    val colorHex: String? = null,
+    val voice: String? = null,
+    val total: Int,
+    val grade: String,
+    val title: String,
+    val comment: String,
+    val categories: List<ScoreCategory> = emptyList(),
+)
+
+@Serializable
+data class PhoneMicStart(val singerID: Long? = null, val voice: String? = null)
 
 @Serializable
 data class QueueSettings(val fairRotation: Boolean = true, val autoFill: Boolean = false, val guestsCanQueue: Boolean = true, val guestsCanRemoveOwn: Boolean = true, val maxQueuedPerSinger: Int = 0)
@@ -291,6 +320,7 @@ data class PerformanceResult(
     val shareURL: String? = null,
     val perSinger: List<RankedName>? = null,
     val applause: Int? = null,
+    val details: List<SingerScore>? = null,
 )
 
 @Serializable
@@ -324,6 +354,7 @@ data class LiveState(
     val joinURL: String? = null,
     val recap: PartyRecap? = null,
     val preparingByID: Map<String, Double> = emptyMap(),
+    val micSources: List<MicSource>? = null,
 ) {
     fun preparing(id: Long): Double? = preparingByID[id.toString()]
 }
@@ -442,7 +473,7 @@ sealed interface ServerMessage {
     data class YoureUp(val songsAway: Int, val entryID: String, val singerID: Long) : ServerMessage
     data class Toast(val message: String) : ServerMessage
     data class Error(val body: ErrorBody) : ServerMessage
-    data class Meter(val levels: List<Float>) : ServerMessage
+    data class Meter(val levels: List<Float>, val sources: Map<String, Float> = emptyMap()) : ServerMessage
 
     companion object {
         @Serializable private data class HelloData(val server: ServerInfo, val role: PadRole, val padID: String)
@@ -450,7 +481,7 @@ sealed interface ServerMessage {
         @Serializable private data class ProgressData(val songID: Long, val progress: Double, val readiness: Readiness)
         @Serializable private data class YoureUpData(val songsAway: Int, val entryID: String, val singerID: Long)
         @Serializable private data class ToastData(val message: String)
-        @Serializable private data class MeterData(val levels: List<Float>)
+        @Serializable private data class MeterData(val levels: List<Float>, val sources: Map<String, Float>? = null)
 
         fun parse(text: String): ServerMessage? {
             val j = SingProtocol.json
@@ -465,7 +496,7 @@ sealed interface ServerMessage {
                     "youreUp" -> j.decodeFromJsonElement<YoureUpData>(data).let { YoureUp(it.songsAway, it.entryID, it.singerID) }
                     "toast" -> Toast(j.decodeFromJsonElement<ToastData>(data).message)
                     "error" -> Error(j.decodeFromJsonElement(data))
-                    "meter" -> Meter(j.decodeFromJsonElement<MeterData>(data).levels)
+                    "meter" -> j.decodeFromJsonElement<MeterData>(data).let { Meter(it.levels, it.sources ?: emptyMap()) }
                     else -> null
                 }
             }.getOrNull()

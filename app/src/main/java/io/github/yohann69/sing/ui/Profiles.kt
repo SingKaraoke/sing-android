@@ -162,8 +162,6 @@ fun MicSection(vm: PadViewModel, p: PlaybackSettings) {
                 }, { Text("Mic ${c + 1}") })
             }
         }
-        Text(if (p.pitchCorrection == 0.0) "Pitch correction: off" else "Pitch correction: ${(p.pitchCorrection * 100).toInt()}%")
-        Slider(p.pitchCorrection.toFloat(), { v -> vm.updateSettings { it.copy(playback = it.playback.copy(pitchCorrection = v.toDouble())) } })
     }
 }
 

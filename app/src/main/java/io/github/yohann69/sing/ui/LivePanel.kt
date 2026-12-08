@@ -1,5 +1,16 @@
 package io.github.yohann69.sing.ui
 
+import androidx.compose.material.icons.rounded.Height
+import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.MicOff
+import io.github.yohann69.sing.protocol.MicSource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,32 +99,83 @@ fun LivePanel(vm: PadViewModel, start: LiveTab, dismiss: () -> Unit) {
 @Composable
 private fun SoundTab(vm: PadViewModel) {
     val state by vm.state.collectAsState()
+    val levels by vm.sourceLevels.collectAsState()
+    val micOn by vm.phoneMicOn.collectAsState()
     val p = state.settings.playback
     val np = state.nowPlaying
     val host = vm.canControlLive
-    LiveSlider(tr("Guide vocal"), Icons.Rounded.RecordVoiceOver, np.guideVocal, host, tr("The original singer, quietly under your voice")) { vm.guideVocal(it) }
-    LiveSlider(tr("Music"), Icons.Rounded.LibraryMusic, p.musicVolume, host) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(musicVolume = v)) } }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Mic, null)
-        Text(tr("Microphone"), Modifier.weight(1f).padding(start = 12.dp), fontWeight = FontWeight.SemiBold)
-        Switch(p.micEnabled, { v -> vm.updateSettings { it.copy(playback = it.playback.copy(micEnabled = v)) } }, enabled = host)
+    val sources = state.micSources.orEmpty()
+    val mine = sources.firstOrNull { it.id == vm.mySourceId }
+    PanelCard {
+        Text(tr("My voice"), style = MaterialTheme.typography.titleMedium)
+        if (micOn && mine != null) SourceRow(vm, mine, levels[mine.id] ?: 0f, host, mineLabel = tr("This tablet"))
+        else if (micOn) Text(tr("Connecting this tablet's mic…"), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.7f))
+        PhoneMicSwitch(vm, micOn)
     }
-    LiveSlider(tr("Mic volume"), Icons.Rounded.VolumeUp, p.micGain, host && p.micEnabled) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(micGain = v)) } }
-    state.mic?.let { m -> Text(m.message ?: if (m.state == "running") "${tr("Live on")} ${m.deviceName ?: tr("the Mac's mic")}" else m.state, style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.7f)) }
-    if (host) MicSection(vm, p)
-    val micOn by vm.phoneMicOn.collectAsState()
+    val others = sources.filter { it.id != vm.mySourceId }
+    if (others.isNotEmpty()) PanelCard {
+        Text(tr("Other mics"), style = MaterialTheme.typography.titleMedium)
+        others.forEach { SourceRow(vm, it, levels[it.id] ?: 0f, host) }
+    }
+    PanelCard {
+        Text(tr("Mix"), style = MaterialTheme.typography.titleMedium)
+        LiveSlider(tr("All voices"), Icons.Rounded.VolumeUp, p.micGain, host) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(micGain = v)) } }
+        LiveSlider(tr("Guide vocal"), Icons.Rounded.RecordVoiceOver, np.guideVocal, host, tr("The original singer, quietly under your voice")) { vm.guideVocal(it) }
+        LiveSlider(tr("Music"), Icons.Rounded.LibraryMusic, p.musicVolume, host) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(musicVolume = v)) } }
+    }
+    PanelCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Mic, null)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(tr("The Mac's mic"), fontWeight = FontWeight.SemiBold)
+                state.mic?.let { m -> Text(m.message ?: if (m.state == "running") "${tr("Live on")} ${m.deviceName ?: tr("the Mac's mic")}" else m.state, style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.7f)) }
+            }
+            Switch(p.micEnabled, { v -> vm.updateSettings { it.copy(playback = it.playback.copy(micEnabled = v)) } }, enabled = host)
+        }
+        if (host) MicSection(vm, p)
+    }
+}
+
+@Composable
+fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+}
+
+@Composable
+private fun PhoneMicSwitch(vm: PadViewModel, micOn: Boolean) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.togglePhoneMic() }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.PhoneAndroid, null)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(tr("Use this phone as a mic"), fontWeight = FontWeight.SemiBold)
-            Text(tr("Experimental, with a small delay over Wi-Fi"), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f))
+            Text(tr("Sing into this tablet"), fontWeight = FontWeight.SemiBold)
+            Text(tr("Your voice goes to the Mac and out of the speakers"), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f))
         }
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.togglePhoneMic() }
         Switch(micOn, {
             if (micOn || androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.togglePhoneMic()
             else ask.launch(android.Manifest.permission.RECORD_AUDIO)
         })
+    }
+}
+
+/** One voice input: who it is, how loud it is right now, its own volume and mute. */
+@Composable
+private fun SourceRow(vm: PadViewModel, s: MicSource, level: Float, enabled: Boolean, mineLabel: String? = null) {
+    var v by remember(s.gain) { mutableFloatStateOf(s.gain.toFloat()) }
+    val lit by animateFloatAsState(level.coerceIn(0f, 1f), label = "level")
+    Column(Modifier.alpha(if (enabled) 1f else 0.5f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (s.kind == "phone") Icons.Rounded.PhoneAndroid else Icons.Rounded.Mic, null, tint = if (s.muted) Ember.text.copy(alpha = 0.4f) else Ember.accentSoft)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(mineLabel ?: s.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.08f))) {
+                    Box(Modifier.fillMaxWidth(if (s.muted) 0f else lit).fillMaxHeight().background(if (lit > 0.9f) Color(0xFFFF6B5B) else Color(0xFF7BE07B)))
+                }
+            }
+            Text(if (s.muted) tr("Muted") else "${(v * 100).roundToInt()}%", Modifier.padding(horizontal = 8.dp), fontWeight = FontWeight.Bold, color = Ember.accentSoft)
+            FilledTonalIconButton({ vm.toggleMute(s.id) }, enabled = enabled) { Icon(if (s.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic, tr(if (s.muted) "Unmute" else "Mute")) }
+        }
+        Slider(v, { v = it }, valueRange = 0f..1.5f, enabled = enabled && !s.muted, onValueChangeFinished = { vm.setSourceGain(s.id, v.toDouble()) })
     }
 }
 
@@ -124,6 +186,8 @@ private fun EffectsTab(vm: PadViewModel) {
     val host = vm.canControlLive
     val icons = mapOf("natural" to Icons.Rounded.Person, "studio" to Icons.Rounded.Mic, "hall" to Icons.Rounded.AccountBalance,
         "stadium" to Icons.Rounded.Stadium, "echo" to Icons.Rounded.SurroundSound, "radio" to Icons.Rounded.Radio)
+    fun set(change: (PlaybackSettings) -> PlaybackSettings) = vm.updateSettings { it.copy(playback = change(it.playback)) }
+    Text(tr("Room"), style = MaterialTheme.typography.titleMedium)
     LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxWidth().heightIn(max = 240.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), userScrollEnabled = false) {
         items(micPresets) { (k, l) ->
             val on = p.micPreset == k
@@ -131,7 +195,7 @@ private fun EffectsTab(vm: PadViewModel) {
                 Modifier.clip(RoundedCornerShape(20.dp))
                     .background(if (on) Ember.accent.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.07f))
                     .then(if (on) Modifier.border(2.dp, Ember.accentSoft, RoundedCornerShape(20.dp)) else Modifier)
-                    .clickable(enabled = host) { vm.updateSettings { it.copy(playback = it.playback.copy(micPreset = k)) } }
+                    .clickable(enabled = host) { set { it.copy(micPreset = k) } }
                     .padding(vertical = 16.dp).alpha(if (host) 1f else 0.5f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -141,9 +205,34 @@ private fun EffectsTab(vm: PadViewModel) {
             }
         }
     }
-    LiveSlider(tr("Reverb"), Icons.Rounded.Waves, p.micReverb, host) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(micReverb = v)) } }
-    LiveSlider(tr("Echo"), Icons.Rounded.SurroundSound, p.micEcho, host) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(micEcho = v)) } }
-    LiveSlider(tr("Pitch correction"), Icons.Rounded.Tune, p.pitchCorrection, host, tr("Gently pulls the voice to the right note. 0 is off.")) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(pitchCorrection = v)) } }
+    LiveSlider(tr("Reverb"), Icons.Rounded.Waves, p.micReverb, host) { v -> set { it.copy(micReverb = v) } }
+    LiveSlider(tr("Echo"), Icons.Rounded.SurroundSound, p.micEcho, host) { v -> set { it.copy(micEcho = v) } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("Voice effects"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        val any = p.autoTune > 0 || p.voicePitch != 0.0 || p.doubler > 0 || p.telephone > 0 || p.robot > 0 || p.pitchCorrection > 0
+        if (any) TextButton({ set { it.copy(autoTune = 0.0, voicePitch = 0.0, doubler = 0.0, telephone = 0.0, robot = 0.0, pitchCorrection = 0.0) } }, enabled = host) { Text(tr("All off")) }
+    }
+    Text(tr("Mix them as you like. The ones marked with a clock add a little delay to the voice."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f))
+    LiveSlider("${tr("Auto-tune")} ⏱", Icons.Rounded.AutoFixHigh, p.autoTune, host, tr("Snaps every note to the melody, the famous robotic pop sound.")) { v -> set { it.copy(autoTune = v) } }
+    LiveSlider("${tr("Pitch correction")} ⏱", Icons.Rounded.Tune, p.pitchCorrection, host, tr("Gently pulls the voice to the right note.")) { v -> set { it.copy(pitchCorrection = v) } }
+    VoicePitch(p.voicePitch, host) { v -> set { it.copy(voicePitch = v) } }
+    LiveSlider(tr("Doubler"), Icons.Rounded.People, p.doubler, host, tr("A second voice right behind yours, fuller and wider.")) { v -> set { it.copy(doubler = v) } }
+    LiveSlider(tr("Telephone"), Icons.Rounded.Call, p.telephone, host, tr("A thin, old-phone sound.")) { v -> set { it.copy(telephone = v) } }
+    LiveSlider(tr("Robot"), Icons.Rounded.SmartToy, p.robot, host, tr("A metallic robot voice.")) { v -> set { it.copy(robot = v) } }
+}
+
+@Composable
+private fun VoicePitch(value: Double, enabled: Boolean, onCommit: (Double) -> Unit) {
+    var v by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    Column(Modifier.alpha(if (enabled) 1f else 0.5f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Height, null)
+            Text("${tr("Voice pitch")} ⏱", Modifier.weight(1f).padding(start = 12.dp), fontWeight = FontWeight.SemiBold)
+            Text(if (v.roundToInt() == 0) tr("Natural") else "%+d".format(v.roundToInt()), fontWeight = FontWeight.Bold, color = Ember.accentSoft)
+        }
+        Slider(v, { v = it.roundToInt().toFloat() }, valueRange = -12f..12f, steps = 23, enabled = enabled, onValueChangeFinished = { onCommit(v.toDouble()) })
+        Text(tr("Higher or lower, in semitones: chipmunk up, giant down."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f))
+    }
 }
 
 @Composable

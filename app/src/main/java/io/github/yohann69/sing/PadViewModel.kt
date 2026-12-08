@@ -56,10 +56,66 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { client?.stopPhoneMic() }
             return@launch
         }
-        val host = _saved.value?.endpoint?.host ?: return@launch
-        runCatching { client?.startPhoneMic() }
-            .onSuccess { s -> if (s != null) { phoneMic.start(host, s.port, s.key, s.sampleRate); _phoneMicOn.value = true; showToast("This phone is now a mic. Keep it away from the speakers.") } }
+        startPhoneMic(announce = true)
+    }
+
+    private var micSentFor: io.github.yohann69.sing.protocol.PhoneMicStart? = null
+
+    private suspend fun startPhoneMic(announce: Boolean) {
+        val host = _saved.value?.endpoint?.host ?: return
+        val start = io.github.yohann69.sing.protocol.PhoneMicStart(_singer.value, myVoice())
+        runCatching { client?.startPhoneMic(start) }
+            .onSuccess { s ->
+                if (s != null) {
+                    phoneMic.start(host, s.port, s.key, s.sampleRate); _phoneMicOn.value = true; micSentFor = start
+                    if (announce) showToast("This phone is now a mic. Keep it away from the speakers.")
+                }
+            }
             .onFailure { showToast(it.message ?: "Could not start the mic") }
+    }
+
+    /** Tells the Mac again who sings into this phone when the singer or the duet part changes. */
+    private fun syncPhoneMic() {
+        if (!_phoneMicOn.value) return
+        val now = io.github.yohann69.sing.protocol.PhoneMicStart(_singer.value, myVoice())
+        if (now != micSentFor) { micSentFor = now; viewModelScope.launch { startPhoneMic(announce = false) } }
+    }
+
+    /** This device's own mic source on the Mac. */
+    val mySourceId get() = "phone-${_saved.value?.padID}"
+
+    private val _partChoice = MutableStateFlow<Pair<String, String>?>(null)
+    /** The duet part picked on this device for the current song (entry id to voice id). */
+    val partChoice: StateFlow<Pair<String, String>?> = _partChoice.asStateFlow()
+    private val _onlyMyPart = MutableStateFlow(prefs.getBoolean("onlyMyPart", true))
+    val onlyMyPart: StateFlow<Boolean> = _onlyMyPart.asStateFlow()
+
+    fun setOnlyMyPart(on: Boolean) { _onlyMyPart.value = on; prefs.edit().putBoolean("onlyMyPart", on).apply() }
+
+    fun choosePart(voice: String) {
+        val entry = _state.value.nowPlaying.entry?.id ?: return
+        _partChoice.value = entry to voice
+        syncPhoneMic()
+    }
+
+    /** The part this device sings in a duet: the one picked here, else the one matching the singer's place in the queue entry. */
+    fun myVoice(): String? {
+        val voices = _lyrics.value?.voices ?: return null
+        if (voices.size < 2) return null
+        val entry = _state.value.nowPlaying.entry ?: return null
+        _partChoice.value?.takeIf { it.first == entry.id }?.let { return it.second }
+        val i = entry.singers.indexOfFirst { it.id == _singer.value }
+        return if (i >= 0) voices.getOrNull(i) else null
+    }
+
+    private val _sourceLevels = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val sourceLevels: StateFlow<Map<String, Float>> = _sourceLevels.asStateFlow()
+
+    fun setSourceGain(id: String, gain: Double) = updateSettings { it.copy(playback = it.playback.copy(micSourceGains = it.playback.micSourceGains + (id to gain.coerceIn(0.0, 1.5)))) }
+
+    fun toggleMute(id: String) = updateSettings {
+        val m = it.playback.mutedMicSources
+        it.copy(playback = it.playback.copy(mutedMicSources = if (id in m) m - id else m + id))
     }
 
     override fun onCleared() { phoneMic.stop(); super.onCleared() }
@@ -240,7 +296,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun handle(m: ServerMessage) {
         when (m) {
-            is ServerMessage.State -> { _state.value = m.state; refreshLyrics(); notifier.update(m.state, _singer.value, true) }
+            is ServerMessage.State -> { _state.value = m.state; refreshLyrics(); notifier.update(m.state, _singer.value, true); syncPhoneMic() }
             is ServerMessage.Position -> _state.update { it.copy(nowPlaying = it.nowPlaying.copy(positionMs = m.positionMs, positionAt = m.at)) }
             is ServerMessage.Progress -> _state.update {
                 val map = it.preparingByID.toMutableMap()
@@ -252,7 +308,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
             is ServerMessage.Toast -> showToast(m.message)
             is ServerMessage.Error -> { showToast(m.body.message); if (m.body.code == "unauthorized") disconnect() }
             is ServerMessage.Hello -> afterConnect()
-            is ServerMessage.Meter -> _meters.value = m.levels
+            is ServerMessage.Meter -> { _meters.value = m.levels; _sourceLevels.value = m.sources }
         }
     }
 
@@ -263,7 +319,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         if (key == lyricsFor) return
         if (id != lyricsFor?.first) _lyrics.value = null
         lyricsFor = key
-        if (id != null) viewModelScope.launch { _lyrics.value = runCatching { client?.lyrics(id, _language.value) }.getOrNull() }
+        if (id != null) viewModelScope.launch { _lyrics.value = runCatching { client?.lyrics(id, _language.value) }.getOrNull(); syncPhoneMic() }
     }
 
     private val _language = MutableStateFlow(prefs.getString("translate", null))
@@ -283,7 +339,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         refreshLyrics()
     }
 
-    fun chooseSinger(id: Long) { _singer.value = id; prefs.edit().putLong("singer", id).apply(); loadRatings(); loadWishes() }
+    fun chooseSinger(id: Long) { _singer.value = id; prefs.edit().putLong("singer", id).apply(); loadRatings(); loadWishes(); syncPhoneMic() }
 
     fun createSinger(name: String, onDone: (String?) -> Unit) = viewModelScope.launch {
         runCatching { client!!.createSinger(name, null) }
