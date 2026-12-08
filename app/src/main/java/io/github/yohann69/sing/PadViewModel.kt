@@ -190,9 +190,6 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     private var live: Job? = null
     private var lyricsFor: Pair<Long, Int>? = null
 
-    init {
-        if (_saved.value != null) connect()
-    }
 
     private fun loadSaved(): Saved? {
         val host = prefs.getString("host", null) ?: return null
@@ -385,5 +382,10 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         val s = change(_state.value.settings)
         _state.update { it.copy(settings = s) }
         client?.send(ClientMessage.updateSettings(s))
+    }
+
+    // Last, so every flow above exists before the connection starts using them.
+    init {
+        if (_saved.value != null) connect()
     }
 }
