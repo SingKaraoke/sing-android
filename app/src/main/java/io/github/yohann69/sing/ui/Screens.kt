@@ -1,5 +1,23 @@
 package io.github.yohann69.sing.ui
 
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import io.github.yohann69.sing.tr
 
 import androidx.compose.animation.AnimatedContent
@@ -247,24 +265,99 @@ fun karaoke(line: LyricLine, t: Double, voice: Color? = null) = buildAnnotatedSt
 
 @Composable
 fun QueueRow(vm: PadViewModel, i: Int, e: QueueEntry, compact: Boolean = false) {
-    val saved by vm.saved.collectAsState()
     val start = e.estimatedStart?.let { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.toLong())) }
     ListItem(
-        headlineContent = { Text(e.song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(e.song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold) },
         supportingContent = { Text(e.singers.joinToString(" & ") { it.name }.ifEmpty { e.song.artist } + if (compact && start != null) " · $start" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text("${i + 1}", Modifier.width(if (compact) 18.dp else 24.dp)); Artwork(vm, e.song, if (compact) 40 else 44, 8) } },
+        leadingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text("${i + 1}", Modifier.width(if (compact) 18.dp else 24.dp)); Artwork(vm, e.song, if (compact) 40 else 48, 8) } },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!compact && start != null) Text(start, style = MaterialTheme.typography.labelMedium)
-                if (vm.canControlLive) {
-                    IconButton({ vm.move(e.id, (i - 1).coerceAtLeast(0)) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Move up") }
-                    IconButton({ vm.move(e.id, i + 1) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Move down") }
-                }
-                if (vm.canControlLive || e.addedBy == saved?.padID) IconButton({ vm.remove(e.id) }) { Icon(Icons.Rounded.Close, "Remove") }
+                if (!compact && start != null) Text(start, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(end = 8.dp))
+                if (vm.canControlLive) Icon(Icons.Rounded.DragIndicator, tr("Hold to move"), tint = Ember.text.copy(alpha = 0.4f))
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
+}
+
+/** The queue as a list: hold a song to drag it to a new place, swipe it left to remove it (with a confirmation). */
+@Composable
+fun QueueList(vm: PadViewModel, compact: Boolean, modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(0.dp), header: LazyListScope.() -> Unit = {}, footer: LazyListScope.() -> Unit = {}) {
+    val state by vm.state.collectAsState()
+    val saved by vm.saved.collectAsState()
+    val queue by rememberUpdatedState(state.queue)
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragDy by remember { mutableFloatStateOf(0f) }
+    var rowH by remember { mutableIntStateOf(1) }
+    val haptics = LocalHapticFeedback.current
+    fun target(): Int {
+        val from = queue.indexOfFirst { it.id == dragId }
+        return (from + (dragDy / rowH).roundToInt()).coerceIn(0, (queue.size - 1).coerceAtLeast(0))
+    }
+    LazyColumn(modifier, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        header()
+        itemsIndexed(queue, key = { _, e -> e.id }) { i, e ->
+            val dragging = dragId == e.id
+            val from = queue.indexOfFirst { it.id == dragId }
+            val to = if (dragId != null) target() else -1
+            val shift = when {
+                dragId == null || dragging -> 0f
+                from < to && i in (from + 1)..to -> -(rowH.toFloat())
+                from > to && i in to until from -> rowH.toFloat()
+                else -> 0f
+            }
+            val moved by animateFloatAsState(shift, label = "shift")
+            Box(
+                Modifier.zIndex(if (dragging) 1f else 0f)
+                    .onSizeChanged { rowH = it.height + 6 }
+                    .graphicsLayer {
+                        translationY = if (dragging) dragDy else moved
+                        val k = if (dragging) 1.03f else 1f
+                        scaleX = k; scaleY = k
+                        shadowElevation = if (dragging) 24f else 0f
+                    }
+                    .then(if (vm.canControlLive) Modifier.pointerInput(e.id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { dragId = e.id; dragDy = 0f; haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onDragEnd = {
+                                val t = target(); val f = queue.indexOfFirst { it.id == e.id }
+                                if (f >= 0 && t != f) vm.move(e.id, t)
+                                dragId = null; dragDy = 0f
+                            },
+                            onDragCancel = { dragId = null; dragDy = 0f },
+                        ) { change, d -> change.consume(); dragDy += d.y }
+                    } else Modifier),
+            ) {
+                SwipeToRemove(vm, e, vm.canControlLive || e.addedBy == saved?.padID, dragging) { QueueRow(vm, i, e, compact) }
+            }
+        }
+        footer()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToRemove(vm: PadViewModel, e: QueueEntry, canRemove: Boolean, lifted: Boolean, content: @Composable () -> Unit) {
+    var asking by remember(e.id) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    val surface = Modifier.clip(shape).background(if (lifted) Color(0xFF3A2A22) else Color(0xFF221914))
+    if (asking) {
+        Row(surface.fillMaxWidth().background(MaterialTheme.colorScheme.error.copy(alpha = 0.35f)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Delete, null)
+            Text("${tr("Remove")} “${e.song.title}”?", Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            TextButton({ asking = false }) { Text(tr("Keep")) }
+            Button({ asking = false; vm.remove(e.id) }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(tr("Remove")) }
+        }
+        return
+    }
+    if (!canRemove) { Box(surface) { content() }; return }
+    val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart) asking = true; false })
+    SwipeToDismissBox(swipe, enableDismissFromStartToEnd = false, backgroundContent = {
+        val pulling = swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart
+        Box(Modifier.fillMaxSize().clip(shape).background(if (pulling) MaterialTheme.colorScheme.error.copy(alpha = 0.55f) else Color.Transparent).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
+            if (pulling) Row(verticalAlignment = Alignment.CenterVertically) { Text(tr("Remove"), fontWeight = FontWeight.Bold); Spacer(Modifier.width(8.dp)); Icon(Icons.Rounded.Delete, null) }
+        }
+    }) { Box(surface) { content() } }
 }
 
 // MARK: For you, stats, settings

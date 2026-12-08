@@ -25,29 +25,18 @@ fun QueuePage(vm: PadViewModel) {
     val saved by vm.saved.collectAsState()
     Box(Modifier.fillMaxSize()) {
         BlobBackground(state.nowPlaying.entry?.song?.palette)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+        QueueList(vm, compact = false, Modifier.fillMaxSize().widthIn(max = 900.dp).align(Alignment.TopCenter), PaddingValues(16.dp), header = {
             item {
                 val minutes = state.queue.sumOf { it.song.durationMs } / 60000
                 Text(if (state.queue.isEmpty()) tr("The queue is empty") else "${state.queue.size} ${tr("songs")} · ~$minutes min", style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft)
                 if (state.queue.isEmpty()) Text(tr("Swipe to the search page to get the party going."), color = Ember.text.copy(alpha = 0.7f), modifier = Modifier.padding(top = 6.dp))
-                else Text(tr("Swipe a song sideways to remove it."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f), modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                else Text(tr("Hold a song to move it, swipe it left to remove it."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f), modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
             }
-            itemsIndexed(state.queue, key = { _, e -> e.id }) { i, e ->
-                val canRemove = vm.canControlLive || e.addedBy == saved?.padID
-                if (!canRemove) QueueRow(vm, i, e)
-                else {
-                    val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v != SwipeToDismissBoxValue.Settled) vm.remove(e.id); true })
-                    SwipeToDismissBox(swipe, backgroundContent = {
-                        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.error.copy(alpha = 0.6f)).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                            Icon(Icons.Rounded.Delete, tr("Remove"))
-                        }
-                    }) { Box(Modifier.background(Color(0x22000000))) { QueueRow(vm, i, e) } }
-                }
-            }
+        }, footer = {
             if (state.requests.isNotEmpty()) {
                 item { Text(tr("Requested"), style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)) }
                 items(state.requests, key = { it.id }) { r -> ListItem({ Text(r.track.title) }, supportingContent = { Text("${r.track.artist} · ${r.votes} ♥") }, colors = ListItemDefaults.colors(containerColor = Color.Transparent)) }
             }
-        }
+        })
     }
 }

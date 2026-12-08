@@ -65,7 +65,7 @@ fun StageScreen(vm: PadViewModel, wide: Boolean, openPanel: (LiveTab) -> Unit) {
                 Column {
                     Text(tr("Up next"), style = MaterialTheme.typography.titleMedium)
                     if (state.queue.isEmpty()) Text(tr("Nobody is queued. Be the first!"), color = Ember.text.copy(alpha = 0.7f))
-                    LazyColumn { itemsIndexed(state.queue) { i, e -> QueueRow(vm, i, e, compact = true) } }
+                    QueueList(vm, compact = true, Modifier.padding(top = 8.dp))
                 }
             }
         }
