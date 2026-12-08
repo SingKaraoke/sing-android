@@ -1,5 +1,19 @@
 package io.github.yohann69.sing.ui
 
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.sp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -77,61 +91,69 @@ fun SearchPage(vm: PadViewModel) {
         suggestions = runCatching { vm.client?.suggestions(me) }.getOrNull() ?: emptyList()
         wishList = me?.let { m -> runCatching { vm.client?.wishes(m) }.getOrNull() } ?: emptyList()
     }
+    val idle = q.isBlank() && !filtering && hum == null
     Box(Modifier.fillMaxSize()) {
         BlobBackground(null)
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            OutlinedTextField(
-                q, { q = it; hum = null }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        if (q.isNotEmpty()) IconButton({ q = "" }) { Icon(Icons.Rounded.Close, tr("Clear search")) }
-                        else HumButton(vm) { hum = it }
+        LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            full {
+                Column(Modifier.padding(top = 12.dp)) {
+                    AnimatedVisibility(idle) {
+                        Text(state.singers.firstOrNull { it.id == me }?.let { "${tr("What do we sing,")} ${it.name}?" } ?: tr("What do we sing?"), fontSize = 34.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 12.dp))
                     }
-                },
-                placeholder = { Text(tr(when (mode) { SearchMode.Songs -> "Any song or artist, or hum it"; SearchMode.Lyrics -> "A few words you remember"; SearchMode.Ask -> "Ask: upbeat 80s duets…" })) },
-                singleLine = true, shape = RoundedCornerShape(28.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-            )
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchMode.entries.forEach { m -> FilterChip(mode == m, { mode = m }, { Text(tr(m.label)) }) }
-                VerticalDivider(Modifier.height(32.dp).align(Alignment.CenterVertically))
-                FilterChip(favorites, { favorites = !favorites }, { Text(tr("Favorites")) }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(16.dp)) })
-                FilterChip(ready, { ready = !ready }, { Text(tr("Ready now")) })
-                FilterChip(duet, { duet = !duet }, { Text(tr("Duets")) })
-                listOf(1970, 1980, 1990, 2000, 2010, 2020).forEach { d -> FilterChip(decade == d, { decade = if (decade == d) null else d }, { Text("%02d".format(d % 100) + "s") }) }
-            }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                val h = hum
-                if (h != null && q.isBlank()) {
-                    item { Section(tr("Sounds like")) }
-                    if (h.isEmpty()) item { Text(tr("No match. Hum the chorus a bit longer."), color = Ember.text.copy(alpha = 0.7f)) }
-                    items(h) { s -> QuickSongRow(vm, s, s.artist, { song = s }) }
-                } else if (q.isBlank() && !filtering) {
-                    if (wishList.isNotEmpty()) {
-                        item { Section(tr("Want to sing")) }
-                        items(wishList) { s -> QuickSongRow(vm, s, tr("On your list"), { song = s }) }
+                    OutlinedTextField(
+                        q, { q = it; hum = null }, Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                        textStyle = MaterialTheme.typography.titleLarge,
+                        leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(28.dp)) },
+                        trailingIcon = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                if (q.isNotEmpty()) IconButton({ q = "" }) { Icon(Icons.Rounded.Close, tr("Clear search")) }
+                                else HumButton(vm) { hum = it }
+                            }
+                        },
+                        placeholder = { Text(tr(when (mode) { SearchMode.Songs -> "Any song or artist, or hum it"; SearchMode.Lyrics -> "A few words you remember"; SearchMode.Ask -> "Ask: upbeat 80s duets…" }), style = MaterialTheme.typography.titleLarge) },
+                        singleLine = true, shape = RoundedCornerShape(32.dp),
+                        colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White.copy(alpha = 0.06f), focusedContainerColor = Color.White.copy(alpha = 0.09f), unfocusedBorderColor = Color.Transparent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                    )
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SearchMode.entries.forEach { m -> FilterChip(mode == m, { mode = m }, { Text(tr(m.label)) }) }
+                        VerticalDivider(Modifier.height(32.dp).align(Alignment.CenterVertically))
+                        FilterChip(favorites, { favorites = !favorites }, { Text(tr("Favorites")) }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(16.dp)) })
+                        FilterChip(ready, { ready = !ready }, { Text(tr("Ready now")) })
+                        FilterChip(duet, { duet = !duet }, { Text(tr("Duets")) })
+                        listOf(1970, 1980, 1990, 2000, 2010, 2020).forEach { d -> FilterChip(decade == d, { decade = if (decade == d) null else d }, { Text("%02d".format(d % 100) + "s") }) }
                     }
-                    item { Section(state.singers.firstOrNull { it.id == me }?.let { "${tr("For")} ${it.name}" } ?: tr("For you")) }
-                    if (suggestions.isEmpty()) item { Text(tr("Sing a few songs and suggestions show up here."), color = Ember.text.copy(alpha = 0.7f)) }
-                    items(suggestions) { s -> QuickSongRow(vm, s.song, s.reason, { song = s.song }) }
-                } else {
-                    if (result.songs.isNotEmpty()) item { Section(if (filtering && q.isBlank()) tr("Songs") else tr("In the library")) }
-                    items(result.songs) { s -> QuickSongRow(vm, s, s.artist, { song = s }) }
-                    if (result.catalog.isNotEmpty()) item { Section(tr("Not in the library yet")) }
-                    items(result.catalog) { t ->
-                        ListItem(
-                            headlineContent = { Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(t.artist, maxLines = 1) },
-                            leadingContent = { AsyncImage(t.artworkURL, null, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) },
-                            trailingContent = { FilledTonalButton({ track = t }) { Text(tr("Request")) } },
-                            modifier = Modifier.clickable { track = t }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        )
-                    }
-                    if (result.songs.isEmpty() && result.catalog.isEmpty() && !loading) item { Text("${tr("Nothing found for")} “$q”", color = Ember.text.copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 16.dp)) }
                 }
+            }
+            val h = hum
+            if (h != null && q.isBlank()) {
+                full { Section(tr("Sounds like")) }
+                if (h.isEmpty()) full { Text(tr("No match. Hum the chorus a bit longer."), color = Ember.text.copy(alpha = 0.7f)) }
+                items(h, key = { "h${it.id}" }) { s -> SongCard(vm, s, s.artist) { song = s } }
+            } else if (idle) {
+                if (wishList.isNotEmpty()) {
+                    full { Section(tr("Want to sing")) }
+                    full { Carousel(wishList.map { it to tr("On your list") }, vm) { song = it } }
+                }
+                full { Section(state.singers.firstOrNull { it.id == me }?.let { "${tr("For")} ${it.name}" } ?: tr("For you")) }
+                if (suggestions.isEmpty()) full { Text(tr("Sing a few songs and suggestions show up here."), color = Ember.text.copy(alpha = 0.7f)) }
+                else {
+                    full { Carousel(suggestions.take(12).map { it.song to it.reason }, vm) { song = it } }
+                    if (suggestions.size > 12) {
+                        full { Section(tr("More ideas")) }
+                        items(suggestions.drop(12), key = { "s${it.song.id}" }) { s -> SongCard(vm, s.song, s.reason) { song = s.song } }
+                    }
+                }
+            } else {
+                if (result.songs.isNotEmpty()) full { Section(if (filtering && q.isBlank()) "${tr("Songs")} · ${result.total}" else "${tr("In the library")} · ${result.songs.size}") }
+                items(result.songs, key = { "r${it.id}" }) { s -> SongCard(vm, s, s.artist) { song = s } }
+                if (result.catalog.isNotEmpty()) {
+                    full { Section(tr("Not in the library yet")) }
+                    items(result.catalog, key = { "c${it.title}${it.artist}" }) { t -> CatalogCard(t) { track = t } }
+                }
+                if (result.songs.isEmpty() && result.catalog.isEmpty() && !loading) full { Text("${tr("Nothing found for")} “$q”", color = Ember.text.copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 16.dp)) }
             }
         }
     }
@@ -143,7 +165,58 @@ fun SearchPage(vm: PadViewModel) {
 }
 
 @Composable
-private fun Section(t: String) = Text(t, style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+private fun Section(t: String) = Text(t, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ember.accentSoft, modifier = Modifier.padding(top = 10.dp))
+
+private fun LazyGridScope.full(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
+
+@Composable
+private fun Carousel(songs: List<Pair<SongSummary, String>>, vm: PadViewModel, open: (SongSummary) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        items(songs, key = { it.first.id }) { (s, why) -> SongCard(vm, s, why, Modifier.width(190.dp)) { open(s) } }
+    }
+}
+
+/** Artwork first: a square cover with a one-tap add button, then the title and why it's here. */
+@Composable
+fun SongCard(vm: PadViewModel, s: SongSummary, detail: String, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val state by vm.state.collectAsState()
+    val ratings by vm.ratings.collectAsState()
+    val me by vm.singerId.collectAsState()
+    val queued = state.queue.any { it.song.id == s.id }
+    Column(modifier.clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f)).clickable(onClick = onOpen).padding(10.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            ArtworkFill(vm, s, Modifier.fillMaxSize(), 16)
+            val status = when (s.readiness) { Readiness.ready -> null; Readiness.processing -> "${((state.preparing(s.id) ?: 0.0) * 100).toInt()}%"; else -> tr("Not ready") }
+            Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                status?.let { Badge(it) }
+                if (s.isDuet) Badge("👥")
+                if (ratings[s.id]?.favorite == true) Badge("♥")
+            }
+            FilledIconButton(
+                { if (me == null) vm.showToast("Pick who you are first") else vm.enqueue(s, listOf(me!!), false) },
+                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = if (queued) Color(0xFF2E7D4F) else Ember.accent),
+            ) { Icon(if (queued) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.Add, tr("Add to queue"), tint = Color.White) }
+        }
+        Text(s.title, Modifier.padding(top = 8.dp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(listOf(detail, durationText(s.durationMs)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Badge(t: String) = Text(t, Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium, color = Color.White)
+
+@Composable
+private fun CatalogCard(t: CatalogTrack, onOpen: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.04f)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp)).clickable(onClick = onOpen).padding(10.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            AsyncImage(t.artworkURL, null, Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).alpha(0.75f), contentScale = ContentScale.Crop)
+            FilledTonalButton(onOpen, Modifier.align(Alignment.BottomEnd).padding(8.dp)) { Text(tr("Request")) }
+        }
+        Text(t.title, Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(t.artist, style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
 
 /** A song row with a one-tap add button: queues it for the current singer without opening anything. */
 @Composable

@@ -143,14 +143,18 @@ fun GlassCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 fun durationText(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 
 @Composable
-fun Artwork(vm: PadViewModel, song: SongSummary?, size: Int, radius: Int = 12) {
+fun Artwork(vm: PadViewModel, song: SongSummary?, size: Int, radius: Int = 12) = ArtworkFill(vm, song, Modifier.size(size.dp), radius)
+
+/** The song's artwork filling [modifier], or its colours when it has none. */
+@Composable
+fun ArtworkFill(vm: PadViewModel, song: SongSummary?, modifier: Modifier, radius: Int = 12) {
     val shape = RoundedCornerShape(radius.dp)
     val url = song?.takeIf { it.hasArtwork }?.let { vm.client?.artworkUrl(it.id) }
     if (url != null) {
-        AsyncImage(url, null, Modifier.size(size.dp).clip(shape), contentScale = ContentScale.Crop)
+        AsyncImage(url, null, modifier.clip(shape), contentScale = ContentScale.Crop)
     } else {
         val c = song?.palette?.map(::hexColor) ?: listOf(Ember.blobs[0], Ember.blobs[1])
-        Box(Modifier.size(size.dp).clip(shape).background(Brush.linearGradient(c.take(2))))
+        Box(modifier.clip(shape).background(Brush.linearGradient(c.take(2))))
     }
 }
 
@@ -319,11 +323,16 @@ private fun SwipeToRemove(vm: PadViewModel, e: QueueEntry, canRemove: Boolean, l
     val shape = RoundedCornerShape(16.dp)
     val surface = Modifier.clip(shape).background(if (lifted) Color(0xFF3A2A22) else Color(0xFF221914))
     if (asking) {
-        Row(surface.fillMaxWidth().background(MaterialTheme.colorScheme.error.copy(alpha = 0.35f)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Delete, null)
-            Text("${tr("Remove")} “${e.song.title}”?", Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            TextButton({ asking = false }) { Text(tr("Keep")) }
-            Button({ asking = false; vm.remove(e.id) }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(tr("Remove")) }
+        Column(surface.fillMaxWidth().background(MaterialTheme.colorScheme.error.copy(alpha = 0.35f)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Delete, null)
+                Text("${tr("Remove")} “${e.song.title}”?", Modifier.padding(start = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton({ asking = false }) { Text(tr("Keep")) }
+                Spacer(Modifier.width(8.dp))
+                Button({ asking = false; vm.remove(e.id) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE5484D), contentColor = Color.White)) { Text(tr("Remove")) }
+            }
         }
         return
     }
