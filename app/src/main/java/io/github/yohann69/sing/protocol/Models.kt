@@ -166,6 +166,7 @@ data class PlaybackSettings(
     val micSlots: List<Int> = listOf(0, 1, 2, 3),
     val pitchCorrection: Double = 0.0,
     val crossfadeSeconds: Double = 0.0,
+    val roundTripLatencyMs: Double = 0.0,
     val recordPerformances: Boolean = false,
     val keepRecordingsDays: Double = 30.0,
     val resultsMusic: Boolean = true,

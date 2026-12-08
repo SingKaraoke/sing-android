@@ -104,8 +104,8 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
 
     @Serializable private data class NewSinger(val name: String, val emoji: String?)
 
-    suspend fun search(q: String, readyOnly: Boolean = false, duetOnly: Boolean = false, favoritesOf: Long? = null): SearchResponse =
-        get("/v1/songs", "q" to q, "ready" to if (readyOnly) "1" else null, "duet" to if (duetOnly) "1" else null, "favorites" to favoritesOf)
+    suspend fun search(q: String, readyOnly: Boolean = false, duetOnly: Boolean = false, favoritesOf: Long? = null, decade: Int? = null): SearchResponse =
+        get("/v1/songs", "q" to q, "ready" to if (readyOnly) "1" else null, "duet" to if (duetOnly) "1" else null, "favorites" to favoritesOf, "decade" to decade)
 
     suspend fun humSearch(audio: ByteArray): List<SongSummary> {
         val r = http.post(endpoint.base + "/v1/hum") {

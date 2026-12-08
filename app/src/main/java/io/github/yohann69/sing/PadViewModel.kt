@@ -132,7 +132,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     var client: SingClient? = null
         private set
     private var live: Job? = null
-    private var lyricsFor: Long? = null
+    private var lyricsFor: Pair<Long, Int>? = null
 
     init {
         if (_saved.value != null) connect()
@@ -255,9 +255,12 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshLyrics() {
-        val id = _state.value.nowPlaying.entry?.song?.id
-        if (id == lyricsFor) return
-        lyricsFor = id; _lyrics.value = null
+        val np = _state.value.nowPlaying
+        val id = np.entry?.song?.id
+        val key = id?.let { it to np.lyricOffsetMs }
+        if (key == lyricsFor) return
+        if (id != lyricsFor?.first) _lyrics.value = null
+        lyricsFor = key
         if (id != null) viewModelScope.launch { _lyrics.value = runCatching { client?.lyrics(id, _language.value) }.getOrNull() }
     }
 
@@ -315,6 +318,9 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     fun humSearch(file: java.io.File, onResult: (List<SongSummary>) -> Unit) = viewModelScope.launch {
         runCatching { client?.humSearch(file.readBytes()) }.onSuccess { onResult(it ?: emptyList()) }.onFailure { showToast(it.message ?: "Could not search") }
     }
+
+    /** How late the mic hears the speakers, used by the Mac to line the voice up with the pitch guide. */
+    fun setVoiceDelay(ms: Double) = updateSettings { it.copy(playback = it.playback.copy(roundTripLatencyMs = ms.coerceIn(0.0, 600.0))) }
 
     fun setTempo(t: Double) = client?.send(ClientMessage.setTempo(t.coerceIn(0.75, 1.25)))
     fun updateSettings(change: (SingSettings) -> SingSettings) {
