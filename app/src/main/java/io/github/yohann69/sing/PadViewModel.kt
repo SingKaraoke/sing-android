@@ -45,7 +45,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     val singerId: StateFlow<Long?> = _singer.asStateFlow()
 
     private val notifier = Notifier(app)
-    private val phoneMic = PhoneMicSender()
+    private val phoneMic = PhoneMicSender(app)
     private val _phoneMicOn = MutableStateFlow(false)
     val phoneMicOn: StateFlow<Boolean> = _phoneMicOn.asStateFlow()
 
@@ -58,7 +58,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         }
         val host = _saved.value?.endpoint?.host ?: return@launch
         runCatching { client?.startPhoneMic() }
-            .onSuccess { s -> if (s != null) { phoneMic.start(host, s.port, s.key); _phoneMicOn.value = true; showToast("This phone is now a mic. Keep it away from the speakers.") } }
+            .onSuccess { s -> if (s != null) { phoneMic.start(host, s.port, s.key, s.sampleRate); _phoneMicOn.value = true; showToast("This phone is now a mic. Keep it away from the speakers.") } }
             .onFailure { showToast(it.message ?: "Could not start the mic") }
     }
 
