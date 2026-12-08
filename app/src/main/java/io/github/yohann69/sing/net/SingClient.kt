@@ -102,7 +102,7 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
         return json.decodeFromString(check(r))
     }
 
-    @Serializable private data class NewSinger(val name: String, val emoji: String?)
+    @Serializable private data class NewSinger(val name: String, val emoji: String?, val colorHex: String? = null)
 
     suspend fun search(q: String, readyOnly: Boolean = false, duetOnly: Boolean = false, favoritesOf: Long? = null, decade: Int? = null): SearchResponse =
         get("/v1/songs", "q" to q, "ready" to if (readyOnly) "1" else null, "duet" to if (duetOnly) "1" else null, "favorites" to favoritesOf, "decade" to decade)
@@ -177,11 +177,11 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
     suspend fun translationLanguages(): List<Language> = get("/v1/translation/languages")
     suspend fun stats(period: String): StatsResponse = get("/v1/stats", "period" to period)
     suspend fun suggestions(singer: Long?): List<Suggestion> = get("/v1/suggestions", "singer" to singer)
-    suspend fun createSinger(name: String, emoji: String?): Singer {
+    suspend fun createSinger(name: String, emoji: String?, colorHex: String? = null): Singer {
         val r = http.post(endpoint.base + "/v1/singers") {
             token?.let { header("Authorization", "Bearer $it") }
             contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(NewSinger.serializer(), NewSinger(name, emoji)))
+            setBody(json.encodeToString(NewSinger.serializer(), NewSinger(name, emoji, colorHex)))
         }
         return json.decodeFromString(check(r))
     }

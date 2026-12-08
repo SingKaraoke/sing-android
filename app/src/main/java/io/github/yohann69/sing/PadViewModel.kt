@@ -338,8 +338,8 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     fun chooseSinger(id: Long) { _singer.value = id; prefs.edit().putLong("singer", id).apply(); loadRatings(); loadWishes(); syncPhoneMic() }
 
-    fun createSinger(name: String, onDone: (String?) -> Unit) = viewModelScope.launch {
-        runCatching { client!!.createSinger(name, null) }
+    fun createSinger(name: String, emoji: String? = null, colorHex: String? = null, onDone: (String?) -> Unit) = viewModelScope.launch {
+        runCatching { client!!.createSinger(name, emoji, colorHex) }
             .onSuccess { chooseSinger(it.id); _state.update { st -> if (st.singers.any { s -> s.id == it.id }) st else st.copy(singers = st.singers + it) }; onDone(null) }
             .onFailure { onDone(it.message) }
     }

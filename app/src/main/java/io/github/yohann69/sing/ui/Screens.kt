@@ -224,29 +224,6 @@ fun CodeDialog(ep: Endpoint, vm: PadViewModel, dismiss: () -> Unit) {
 
 // MARK: Singer picker
 
-@Composable
-fun SingerPicker(vm: PadViewModel, dismiss: () -> Unit) {
-    val state by vm.state.collectAsState()
-    val me by vm.singerId.collectAsState()
-    var name by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(tr("Who's singing?")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.singers.forEach { s ->
-                        FilterChip(me == s.id, { vm.choose(s); if (s.prefs?.hasPIN != true || vm.isHost) dismiss() }, { Text(s.name + if (s.prefs?.hasPIN == true) " 🔒" else "") }, leadingIcon = { SingerDot(s) })
-                    }
-                }
-                OutlinedTextField(name, { name = it }, label = { Text(tr("New singer")) }, singleLine = true)
-            }
-        },
-        confirmButton = { Button({ vm.createSinger(name.trim()) { if (it == null) dismiss() } }, enabled = name.isNotBlank()) { Text(tr("Create")) } },
-        dismissButton = { TextButton(dismiss) { Text(tr("Close")) } },
-    )
-}
-
 /** Sung words in white, the current word filling from left to right, upcoming words dimmed. */
 fun karaoke(line: LyricLine, t: Double, voice: Color? = null) = buildAnnotatedString {
     val sung = voice ?: Color.White
