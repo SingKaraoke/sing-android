@@ -246,15 +246,16 @@ fun karaoke(line: LyricLine, t: Double, voice: Color? = null) = buildAnnotatedSt
 }
 
 @Composable
-fun QueueRow(vm: PadViewModel, i: Int, e: QueueEntry) {
+fun QueueRow(vm: PadViewModel, i: Int, e: QueueEntry, compact: Boolean = false) {
     val saved by vm.saved.collectAsState()
+    val start = e.estimatedStart?.let { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.toLong())) }
     ListItem(
         headlineContent = { Text(e.song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(e.singers.joinToString(" & ") { it.name }.ifEmpty { e.song.artist }, maxLines = 1) },
-        leadingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text("${i + 1}", Modifier.width(24.dp)); Artwork(vm, e.song, 44, 8) } },
+        supportingContent = { Text(e.singers.joinToString(" & ") { it.name }.ifEmpty { e.song.artist } + if (compact && start != null) " · $start" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text("${i + 1}", Modifier.width(if (compact) 18.dp else 24.dp)); Artwork(vm, e.song, if (compact) 40 else 44, 8) } },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                e.estimatedStart?.let { Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.toLong())), style = MaterialTheme.typography.labelMedium) }
+                if (!compact && start != null) Text(start, style = MaterialTheme.typography.labelMedium)
                 if (vm.canControlLive) {
                     IconButton({ vm.move(e.id, (i - 1).coerceAtLeast(0)) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Move up") }
                     IconButton({ vm.move(e.id, i + 1) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Move down") }

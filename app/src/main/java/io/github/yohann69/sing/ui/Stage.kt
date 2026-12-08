@@ -61,11 +61,11 @@ fun StageScreen(vm: PadViewModel, wide: Boolean, openPanel: (LiveTab) -> Unit) {
                     Text(tr("Swipe up for live settings"), style = MaterialTheme.typography.labelMedium, color = Ember.text.copy(alpha = 0.6f))
                 }
             }
-            if (wide) GlassCard(Modifier.width(360.dp).fillMaxHeight()) {
+            if (wide) GlassCard(Modifier.width(400.dp).fillMaxHeight()) {
                 Column {
                     Text(tr("Up next"), style = MaterialTheme.typography.titleMedium)
                     if (state.queue.isEmpty()) Text(tr("Nobody is queued. Be the first!"), color = Ember.text.copy(alpha = 0.7f))
-                    LazyColumn { itemsIndexed(state.queue) { i, e -> QueueRow(vm, i, e) } }
+                    LazyColumn { itemsIndexed(state.queue) { i, e -> QueueRow(vm, i, e, compact = true) } }
                 }
             }
         }
