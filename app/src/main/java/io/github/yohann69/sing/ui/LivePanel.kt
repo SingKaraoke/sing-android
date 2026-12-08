@@ -108,7 +108,12 @@ private fun SoundTab(vm: PadViewModel) {
             Text(tr("Use this phone as a mic"), fontWeight = FontWeight.SemiBold)
             Text(tr("Experimental, with a small delay over Wi-Fi"), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f))
         }
-        Switch(micOn, { vm.togglePhoneMic() })
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.togglePhoneMic() }
+        Switch(micOn, {
+            if (micOn || androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.togglePhoneMic()
+            else ask.launch(android.Manifest.permission.RECORD_AUDIO)
+        })
     }
 }
 

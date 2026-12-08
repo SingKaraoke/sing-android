@@ -141,7 +141,7 @@ private fun LazyListScope.meSection(vm: PadViewModel) {
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.togglePhoneMic() }
         Toggle(tr("Use this phone as a mic (experimental)"), micOn) {
-            if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.togglePhoneMic()
+            if (micOn || androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.togglePhoneMic()
             else ask.launch(android.Manifest.permission.RECORD_AUDIO)
         }
     }

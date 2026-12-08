@@ -44,6 +44,11 @@ class PhoneMicSender(private val context: Context) {
             val rec = runCatching { AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, samples * 4)) }
                 .getOrNull()?.takeIf { it.state == AudioRecord.STATE_INITIALIZED }
                 ?: AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, samples * 4))
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                rec.release(); running = false
+                if (lock?.isHeld == true) lock.release()
+                return@thread
+            }
             val socket = DatagramSocket().apply { trafficClass = 0xB8 }
             val addr = InetAddress.getByName(host)
             val pcm = ShortArray(samples)
