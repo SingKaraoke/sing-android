@@ -1,5 +1,14 @@
 package io.github.yohann69.sing.ui
 
+import io.github.yohann69.sing.protocol.LyricLine
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,6 +61,7 @@ fun StageScreen(vm: PadViewModel, wide: Boolean, openPanel: (LiveTab) -> Unit) {
         Row(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SongHeader(vm) { prompter = true }
+                PartPicker(vm)
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { StageLyrics(vm) }
                 SongProgress(vm)
                 if (vm.canControlLive) Transport(vm)
@@ -103,6 +113,10 @@ private fun StageLyrics(vm: PadViewModel) {
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(33) } }
     val pos = np.estimatedPositionMs(now) / 1000.0
     val r = state.result?.takeIf { np.state == PlaybackState.finished }
+    val saved by vm.saved.collectAsState()
+    val me by vm.singerId.collectAsState()
+    val mine = r?.details?.let { d -> d.firstOrNull { it.padID != null && it.padID == saved?.padID } ?: d.firstOrNull { it.singerID != null && it.singerID == me } }
+    if (r != null && mine != null) { MyResult(r, mine); return }
     if (r != null) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(r.total?.toString() ?: "♪", fontSize = 72.sp, fontWeight = FontWeight.Black)
@@ -119,6 +133,15 @@ private fun StageLyrics(vm: PadViewModel) {
         Text(tr("Swipe right to find a song, left to see the queue"), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = Ember.text.copy(alpha = 0.7f))
         return
     }
+    val onlyMine by vm.onlyMyPart.collectAsState()
+    vm.partChoice.collectAsState().value
+    val myVoice = vm.myVoice()
+    fun other(line: LyricLine?): Boolean {
+        val l = lyrics ?: return false
+        if (!onlyMine || myVoice == null || line == null) return false
+        val agent = line.agent ?: return false
+        return agent != myVoice && l.agents.firstOrNull { it.id == agent }?.isGroup != true
+    }
     val big = LyricStyle.copy(fontSize = 32.sp, lineHeight = 40.sp, textAlign = TextAlign.Center)
     val small = LyricStyle.copy(fontSize = 20.sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -127,10 +150,12 @@ private fun StageLyrics(vm: PadViewModel) {
         val pause = l?.breakProgress(pos)
         if (pause != null) PauseDots(pause, 20)
         else AnimatedContent(i, transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) }, label = "line") { idx ->
+            val line = if (l != null && idx != null) l.lines[idx] else null
             Text(
-                if (l != null && idx != null) karaoke(l.lines[idx], pos, voiceColor(l, l.lines[idx], state.settings.tv.showSingerNames))
+                if (line != null && other(line)) androidx.compose.ui.text.buildAnnotatedString { append(line.text) }
+                else if (l != null && line != null) karaoke(line, pos, voiceColor(l, line, state.settings.tv.showSingerNames || myVoice != null))
                 else androidx.compose.ui.text.buildAnnotatedString { append(np.currentLine ?: "♪") },
-                style = big, modifier = Modifier.fillMaxWidth(),
+                style = if (line != null && other(line)) small else big, modifier = Modifier.fillMaxWidth().alpha(if (line != null && other(line)) 0.18f else 1f),
             )
         }
         if (pause == null && i != null) {
@@ -138,7 +163,66 @@ private fun StageLyrics(vm: PadViewModel) {
             l?.lines?.getOrNull(i)?.translation?.let { Text(it, style = small.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), color = Ember.accentSoft) }
         }
         val next = (i?.let { idx -> l?.lines?.getOrNull(idx + 1)?.takeIf { !l.hasBreak(idx + 1) } } ?: l?.lines?.firstOrNull()?.takeIf { i == null && !l.hasBreak(0) })?.takeIf { pause == null }
-        next?.let { Text(it.text, style = small, color = Ember.text.copy(alpha = 0.5f)) }
+        next?.let { Text(it.text, style = small, color = Ember.text.copy(alpha = if (other(it)) 0.15f else 0.5f)) }
+    }
+}
+
+/** In a duet: which part this device sings, and whether the other part's lines are shown. */
+@Composable
+private fun PartPicker(vm: PadViewModel) {
+    val lyrics by vm.lyrics.collectAsState()
+    val state by vm.state.collectAsState()
+    vm.partChoice.collectAsState().value
+    val onlyMine by vm.onlyMyPart.collectAsState()
+    val l = lyrics ?: return
+    if (l.voices.size < 2 || state.nowPlaying.entry == null) return
+    val mine = vm.myVoice()
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("I sing"), style = MaterialTheme.typography.labelLarge, color = Ember.text.copy(alpha = 0.7f))
+        l.voices.forEachIndexed { i, v ->
+            val c = Color(io.github.yohann69.sing.protocol.voicePalette[i % io.github.yohann69.sing.protocol.voicePalette.size])
+            val name = l.agents.firstOrNull { it.id == v }?.name ?: "${tr("Voice")} ${i + 1}"
+            FilterChip(mine == v, { vm.choosePart(v) }, { Text(name) }, leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(c)) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.copy(alpha = 0.3f)))
+        }
+        FilterChip(onlyMine, { vm.setOnlyMyPart(!onlyMine) }, { Text(tr("Only my lines")) }, enabled = mine != null)
+    }
+}
+
+/** This device's own result after a song: its score in detail, then everyone's grade. */
+@Composable
+private fun MyResult(r: io.github.yohann69.sing.protocol.PerformanceResult, mine: io.github.yohann69.sing.protocol.SingerScore) {
+    val grow = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(r.entryID) { grow.snapTo(0f); grow.animateTo(1f, androidx.compose.animation.core.tween(1400)) }
+    val tint = mine.colorHex?.let { hexColor(it) } ?: Ember.accentSoft
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(tr("Your score"), style = MaterialTheme.typography.labelLarge, color = tint)
+            Text("${(mine.total * grow.value).roundToInt()}", fontSize = 84.sp, fontWeight = FontWeight.Black)
+            Text("${tr("Grade")} ${mine.grade}", fontWeight = FontWeight.Bold, color = tint)
+            Text(mine.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Text(mine.comment, color = Ember.text.copy(alpha = 0.8f), textAlign = TextAlign.Center)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            mine.categories.forEach { c ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr(c.name), Modifier.width(96.dp), style = MaterialTheme.typography.labelLarge)
+                    Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.1f))) {
+                        Box(Modifier.fillMaxWidth(c.value / 100f * grow.value).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(tint))
+                    }
+                    Text("${c.value}", Modifier.width(40.dp), textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
+                }
+                if (c.note.isNotBlank()) Text(c.note, style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f))
+            }
+            val others = r.details.orEmpty().filter { it.id != mine.id }
+            if (others.isNotEmpty() || r.total != null) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.1f))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    r.total?.let { Text("${tr("Together")} $it", fontWeight = FontWeight.Black) }
+                    others.forEach { o -> Text("${o.name} ${o.grade}", fontWeight = FontWeight.SemiBold, color = o.colorHex?.let { hexColor(it) } ?: Ember.text) }
+                }
+            }
+        }
     }
 }
 
