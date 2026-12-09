@@ -157,6 +157,9 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _meters = MutableStateFlow<List<Float>>(emptyList())
     val meters: StateFlow<List<Float>> = _meters.asStateFlow()
+    private val _myLiveScore = MutableStateFlow<Int?>(null)
+    /** This tablet's own live score while several mics sing, from the TV's pitch lines. */
+    val myLiveScore: StateFlow<Int?> = _myLiveScore.asStateFlow()
     private val _wishes = MutableStateFlow<Set<Long>>(emptySet())
     val wishes: StateFlow<Set<Long>> = _wishes.asStateFlow()
     private val _pinFor = MutableStateFlow<io.github.yohann69.sing.protocol.Singer?>(null)
@@ -311,6 +314,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
             is ServerMessage.Error -> { showToast(m.body.message); if (m.body.code == "unauthorized") disconnect() }
             is ServerMessage.Hello -> afterConnect()
             is ServerMessage.Meter -> { _meters.value = m.levels; _sourceLevels.value = m.sources }
+            is ServerMessage.LivePitch -> _myLiveScore.value = m.voices.firstOrNull { it.id == mySourceId }?.score
         }
     }
 

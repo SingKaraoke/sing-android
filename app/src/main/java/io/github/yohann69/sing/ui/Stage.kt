@@ -99,6 +99,7 @@ private fun SongHeader(vm: PadViewModel, teleprompter: () -> Unit) {
         }
         IconButton(teleprompter) { Icon(Icons.Rounded.Fullscreen, tr("Teleprompter")) }
     }
+    MyLineBadge(vm, Modifier.padding(top = 8.dp))
     if (np.state == PlaybackState.preparing) np.entry?.song?.let { s ->
         LinearProgressIndicator({ (state.preparing(s.id) ?: 0.0).toFloat() }, Modifier.fillMaxWidth())
     }

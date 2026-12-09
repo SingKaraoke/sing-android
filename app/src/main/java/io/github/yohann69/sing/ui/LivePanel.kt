@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -110,6 +111,7 @@ private fun SoundTab(vm: PadViewModel) {
         Text(tr("My voice"), style = MaterialTheme.typography.titleMedium)
         if (micOn && mine != null) SourceRow(vm, mine, levels[mine.id] ?: 0f, host, mineLabel = tr("This tablet"))
         else if (micOn) Text(tr("Connecting this tablet's mic…"), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.7f))
+        if (micOn) MyLineBadge(vm)
         PhoneMicSwitch(vm, micOn)
     }
     val others = sources.filter { it.id != vm.mySourceId }
@@ -165,9 +167,13 @@ private fun SourceRow(vm: PadViewModel, s: MicSource, level: Float, enabled: Boo
     val lit by animateFloatAsState(level.coerceIn(0f, 1f), label = "level")
     Column(Modifier.alpha(if (enabled) 1f else 0.5f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (s.kind == "phone") Icons.Rounded.PhoneAndroid else Icons.Rounded.Mic, null, tint = if (s.muted) Ember.text.copy(alpha = 0.4f) else Ember.accentSoft)
+            val tint = s.colorHex?.let(::hexColor) ?: Ember.accentSoft
+            Icon(if (s.kind == "phone") Icons.Rounded.PhoneAndroid else Icons.Rounded.Mic, null, tint = if (s.muted) Ember.text.copy(alpha = 0.4f) else tint)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(mineLabel ?: s.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    s.colorHex?.let { Box(Modifier.padding(end = 6.dp).size(10.dp).clip(CircleShape).background(hexColor(it))) }
+                    Text(mineLabel ?: s.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = s.colorHex?.let(::hexColor) ?: Color.Unspecified)
+                }
                 Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.08f))) {
                     Box(Modifier.fillMaxWidth(if (s.muted) 0f else lit).fillMaxHeight().background(if (lit > 0.9f) Color(0xFFFF6B5B) else Color(0xFF7BE07B)))
                 }
@@ -345,3 +351,22 @@ fun LiveSlider(label: String, icon: ImageVector, value: Double, enabled: Boolean
 }
 
 fun presetName(p: PlaybackSettings) = micPresets.firstOrNull { it.first == p.micPreset }?.second ?: p.micPreset
+
+/** This tablet's colour on the TV pitch guide while several mics sing, so the singer finds their own line. */
+@Composable
+fun MyLineBadge(vm: PadViewModel, modifier: Modifier = Modifier) {
+    val state by vm.state.collectAsState()
+    val micOn by vm.phoneMicOn.collectAsState()
+    val score by vm.myLiveScore.collectAsState()
+    val hex = state.micSources?.firstOrNull { it.id == vm.mySourceId }?.colorHex
+    if (!micOn || hex == null) return
+    val c = hexColor(hex)
+    Row(
+        modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.18f)).border(1.5.dp, c, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(c))
+        Text(tr("Your line on the TV pitch guide"), Modifier.padding(start = 8.dp), color = c, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (score != null && !state.settings.tv.justForFun) Text("$score", Modifier.padding(start = 10.dp), color = c, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelLarge)
+    }
+}

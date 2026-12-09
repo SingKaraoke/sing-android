@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -92,6 +93,8 @@ data class QueueEntry(
     val addedBy: String? = null,
     val addedAt: Double,
     val estimatedStart: Double? = null,
+    /** Set when the singers compete on this song. */
+    val battle: Boolean? = null,
 )
 
 @Serializable
@@ -183,7 +186,11 @@ data class PlaybackSettings(
 
 /** A voice input on the Mac: one of its mic inputs ("input-<n>") or a phone or tablet ("phone-<padID>"). */
 @Serializable
-data class MicSource(val id: String, val name: String, val kind: String, val padID: String? = null, val gain: Double = 1.0, val muted: Boolean = false)
+data class MicSource(
+    val id: String, val name: String, val kind: String, val padID: String? = null, val gain: Double = 1.0, val muted: Boolean = false,
+    /** This voice's colour on the TV pitch guide while several mics sing. */
+    val colorHex: String? = null,
+)
 
 @Serializable
 data class SingerScore(
@@ -236,7 +243,15 @@ data class SongSettings(val lyricOffsetMs: Int = 0, val defaultGuideVocal: Doubl
 data class StorageSettings(val limitGB: Double = 0.0, val stemsLimitGB: Double = 0.0, val lowDiskWarningGB: Double = 10.0, val autoFree: Boolean = true)
 
 @Serializable
-data class SystemSettings(val processLibraryInBackground: Boolean = true, val pauseProcessingWhileSinging: Boolean = true, val restAfterMinutes: Double = 0.0)
+data class SystemSettings(
+    val processLibraryInBackground: Boolean = true,
+    val pauseProcessingWhileSinging: Boolean = true,
+    val restAfterMinutes: Double = 0.0,
+    /** Hour of the night (0 to 23) for heavy upkeep; JSON null is off. Kept as JSON so "off" goes back to the Mac as an explicit null. */
+    val maintenanceHour: JsonElement = JsonPrimitive(4),
+    /** Fill missing year, genre and artwork from MusicBrainz and the Cover Art Archive. */
+    val musicBrainz: Boolean = true,
+)
 
 @Serializable
 data class NetworkSettings(val bonjourName: String = "", val port: Int = 47800, val maxPads: Int = 0)
@@ -290,6 +305,7 @@ data class CatalogTrack(
     val isrc: String? = null,
     val sources: List<String> = emptyList(),
     val year: Int? = null,
+    val explicit: Boolean? = null,
 )
 
 @Serializable
@@ -478,6 +494,17 @@ data class Lyrics(val kind: LyricsKind, val source: String, val language: String
 }
 
 /** Live messages: `{"type": "...", "data": {...}}` in both directions. */
+/** One singer's line in a livePitch frame: their mic source id ("phone-<padID>" or "input-<n>"), colour and live score. */
+@Serializable
+data class LiveVoiceFrame(
+    val id: String,
+    val name: String,
+    val emoji: String? = null,
+    val colorHex: String,
+    val points: List<List<Double>> = emptyList(),
+    val score: Int? = null,
+)
+
 sealed interface ServerMessage {
     data class Hello(val server: ServerInfo, val role: PadRole, val padID: String) : ServerMessage
     data class State(val state: LiveState) : ServerMessage
@@ -487,6 +514,8 @@ sealed interface ServerMessage {
     data class Toast(val message: String) : ServerMessage
     data class Error(val body: ErrorBody) : ServerMessage
     data class Meter(val levels: List<Float>, val sources: Map<String, Float> = emptyMap()) : ServerMessage
+    /** The newest stretch of the TV's live pitch lines; points are [time, midi, onTarget 0/1]. */
+    data class LivePitch(val points: List<List<Double>>, val score: Int?, val voices: List<LiveVoiceFrame>) : ServerMessage
 
     companion object {
         @Serializable private data class HelloData(val server: ServerInfo, val role: PadRole, val padID: String)
@@ -495,6 +524,7 @@ sealed interface ServerMessage {
         @Serializable private data class YoureUpData(val songsAway: Int, val entryID: String, val singerID: Long)
         @Serializable private data class ToastData(val message: String)
         @Serializable private data class MeterData(val levels: List<Float>, val sources: Map<String, Float>? = null)
+        @Serializable private data class LivePitchData(val points: List<List<Double>> = emptyList(), val score: Int? = null, val voices: List<LiveVoiceFrame> = emptyList())
 
         fun parse(text: String): ServerMessage? {
             val j = SingProtocol.json
@@ -510,6 +540,7 @@ sealed interface ServerMessage {
                     "toast" -> Toast(j.decodeFromJsonElement<ToastData>(data).message)
                     "error" -> Error(j.decodeFromJsonElement(data))
                     "meter" -> j.decodeFromJsonElement<MeterData>(data).let { Meter(it.levels, it.sources ?: emptyMap()) }
+                    "livePitch" -> j.decodeFromJsonElement<LivePitchData>(data).let { LivePitch(it.points, it.score, it.voices) }
                     else -> null
                 }
             }.getOrNull()
