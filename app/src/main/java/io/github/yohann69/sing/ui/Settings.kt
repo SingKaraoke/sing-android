@@ -34,43 +34,63 @@ private enum class SettingsPage(val title: String, val detail: String, val icon:
     Score("Pitch and score", "Pitch guide, live score, results", Icons.Rounded.EmojiEvents, true),
     Party("Playback and queue", "Countdown, auto play, rotation, recording", Icons.Rounded.QueueMusic, true),
     Theme("Theme and TV extras", "Colors, song info, QR code", Icons.Rounded.Palette, true),
+    Owner("Owner area", "Storage, devices, processing, privacy", Icons.Rounded.Lock, true),
 }
 
-/** Settings grouped by topic; live tweaks stay in the stage's swipe-up panel. */
+/** Settings grouped by topic; live tweaks stay in the stage's swipe-up panel. On a wide screen the topics stay on the left. */
 @Composable
 fun SettingsScreen(vm: PadViewModel, openPanel: (LiveTab) -> Unit) {
     var page by remember { mutableStateOf<SettingsPage?>(null) }
-    BackHandler(page != null) { page = null }
-    val p = page
-    if (p == null) SettingsHome(vm, openPanel) { page = it }
-    else Column(Modifier.fillMaxSize().background(Ember.background)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            IconButton({ page = null }) { Icon(Icons.Rounded.ArrowBack, tr("Back")) }
-            Text(tr(p.title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp)) {
-            when (p) {
-                SettingsPage.Me -> meSection(vm)
-                SettingsPage.Sound -> soundSection(vm, openPanel)
-                SettingsPage.Lyrics -> lyricsSection(vm)
-                SettingsPage.Score -> scoreSection(vm)
-                SettingsPage.Party -> partySection(vm)
-                SettingsPage.Theme -> themeSection(vm)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ember.background)) {
+        if (maxWidth >= 800.dp) {
+            val shown = page ?: SettingsPage.Me
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(360.dp).fillMaxHeight()) { SettingsHome(vm, openPanel, shown) { page = it } }
+                VerticalDivider(color = Color.White.copy(alpha = 0.08f))
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (shown != SettingsPage.Owner) Text(tr(shown.title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 4.dp))
+                    SettingsPageContent(vm, shown, openPanel, PaddingValues(start = 20.dp, end = 24.dp, bottom = 24.dp))
+                }
+            }
+        } else {
+            BackHandler(page != null) { page = null }
+            val p = page
+            if (p == null) SettingsHome(vm, openPanel, null) { page = it }
+            else Column(Modifier.fillMaxSize()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    IconButton({ page = null }) { Icon(Icons.Rounded.ArrowBack, tr("Back")) }
+                    Text(tr(p.title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                SettingsPageContent(vm, p, openPanel, PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp))
             }
         }
     }
 }
 
 @Composable
-private fun SettingsHome(vm: PadViewModel, openPanel: (LiveTab) -> Unit, open: (SettingsPage) -> Unit) {
+private fun SettingsPageContent(vm: PadViewModel, p: SettingsPage, openPanel: (LiveTab) -> Unit, padding: PaddingValues) {
+    if (p == SettingsPage.Owner) { OwnerPanel(vm, null); return }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+        when (p) {
+            SettingsPage.Me -> meSection(vm)
+            SettingsPage.Sound -> soundSection(vm, openPanel)
+            SettingsPage.Lyrics -> lyricsSection(vm)
+            SettingsPage.Score -> scoreSection(vm)
+            SettingsPage.Party -> partySection(vm)
+            SettingsPage.Theme -> themeSection(vm)
+            SettingsPage.Owner -> {}
+        }
+    }
+}
+
+@Composable
+private fun SettingsHome(vm: PadViewModel, openPanel: (LiveTab) -> Unit, selected: SettingsPage?, open: (SettingsPage) -> Unit) {
     val saved by vm.saved.collectAsState()
     val connected by vm.connected.collectAsState()
-    var owner by remember { mutableStateOf(false) }
     var profiles by remember { mutableStateOf(emptyList<io.github.yohann69.sing.protocol.SettingsProfile>()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(vm.isHost) { if (vm.isHost) profiles = runCatching { vm.client?.settingsProfiles() }.getOrNull() ?: emptyList() }
-    if (owner) OwnerDialog(vm) { owner = false }
-    LazyColumn(Modifier.fillMaxSize().background(Ember.background), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -84,9 +104,9 @@ private fun SettingsHome(vm: PadViewModel, openPanel: (LiveTab) -> Unit, open: (
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LiveTab.entries.forEach { t ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)).clickable { openPanel(t) }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.widthIn(min = 72.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)).clickable { openPanel(t) }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(t.icon, null, tint = Ember.accentSoft)
                         Text(tr(t.label), style = MaterialTheme.typography.labelLarge)
                     }
@@ -104,21 +124,12 @@ private fun SettingsHome(vm: PadViewModel, openPanel: (LiveTab) -> Unit, open: (
                 headlineContent = { Text(tr(p.title), fontWeight = FontWeight.SemiBold) },
                 supportingContent = { Text(tr(p.detail)) },
                 leadingContent = { Icon(p.icon, null, tint = Ember.accentSoft) },
-                trailingContent = { Icon(Icons.Rounded.ChevronRight, null) },
+                trailingContent = { if (selected == null) Icon(Icons.Rounded.ChevronRight, null) },
                 modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { open(p) },
-                colors = ListItemDefaults.colors(containerColor = Color.White.copy(alpha = 0.05f)),
+                colors = ListItemDefaults.colors(containerColor = if (p == selected) Ember.accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.05f)),
             )
         }
-        if (vm.isHost) item {
-            ListItem(
-                headlineContent = { Text(tr("Owner area"), fontWeight = FontWeight.SemiBold) },
-                supportingContent = { Text(tr("Storage, devices, processing, lyrics sources")) },
-                leadingContent = { Icon(Icons.Rounded.Lock, null, tint = Ember.accentSoft) },
-                trailingContent = { Icon(Icons.Rounded.ChevronRight, null) },
-                modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { owner = true },
-                colors = ListItemDefaults.colors(containerColor = Color.White.copy(alpha = 0.05f)),
-            )
-        } else item { Text(tr("Only host pads can change the TV display and party settings."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f)) }
+        if (!vm.isHost) item { Text(tr("Only host pads can change the TV display and party settings."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f)) }
     }
 }
 

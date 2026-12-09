@@ -385,55 +385,6 @@ fun ForYouScreen(vm: PadViewModel) {
 }
 
 @Composable
-fun StatsScreen(vm: PadViewModel) {
-    var period by remember { mutableStateOf("tonight") }
-    var data by remember { mutableStateOf<StatsResponse?>(null) }
-    LaunchedEffect(period) { data = runCatching { vm.client?.stats(period) }.getOrNull() }
-    Box(Modifier.fillMaxSize()) {
-        BlobBackground(null)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item {
-                val live by vm.state.collectAsState()
-                var recap by remember { mutableStateOf<io.github.yohann69.sing.protocol.PartyRecap?>(null) }
-                LaunchedEffect(Unit) { recap = runCatching { vm.client?.recap() }.getOrNull() }
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    live.leaderboard?.takeIf { it.isNotEmpty() }?.let { b -> Ranked("Tonight's top scores", b.map { it.name to it.count }) }
-                    (live.recap ?: recap)?.let { r ->
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Column {
-                                Text(r.name ?: "Last party", style = MaterialTheme.typography.titleMedium)
-                                Text("${r.songs} songs · ${r.minutes} minutes · ${r.singers} singers", fontWeight = FontWeight.Bold)
-                                r.highlights.forEach { Text(it) }
-                                r.reelURL?.let { url -> val ctx = androidx.compose.ui.platform.LocalContext.current; TextButton({ shareLink(ctx, url) }) { Text(tr("Share the night's highlights")) } }
-                            }
-                        }
-                    }
-                }
-            }
-            item { RecordingsSection(vm) }
-            item {
-                val options = listOf("tonight" to "Tonight", "year" to "This year", "allTime" to "All time")
-                SingleChoiceSegmentedButtonRow {
-                    options.forEachIndexed { i, (k, l) -> SegmentedButton(period == k, { period = k }, SegmentedButtonDefaults.itemShape(i, options.size)) { Text(l) } }
-                }
-            }
-            data?.let { d ->
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        listOf("${d.totalPlays}" to "songs", "${d.totalMinutes}" to "minutes", "${d.topSingers.size}" to "singers").forEach { (v, l) ->
-                            GlassCard(Modifier.weight(1f)) { Column { Text(v, fontSize = 30.sp, fontWeight = FontWeight.Black); Text(l) } }
-                        }
-                    }
-                }
-                item { Ranked("Top songs", d.topSongs.map { "${it.song.title} · ${it.song.artist}" to it.count }) }
-                item { Ranked("Top singers", d.topSingers.map { it.name to it.count }) }
-                item { Ranked("Top artists", d.topArtists.map { it.name to it.count }) }
-            }
-        }
-    }
-}
-
-@Composable
 fun Ranked(title: String, rows: List<Pair<String, Int>>) {
     GlassCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

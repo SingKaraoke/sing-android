@@ -85,6 +85,15 @@ private val categoryColors = mapOf(
 /** Storage, paired devices and owner settings, behind the owner PIN when the Mac has one. */
 @Composable
 fun OwnerDialog(vm: PadViewModel, dismiss: () -> Unit) {
+    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        HideSystemBars()
+        OwnerPanel(vm, dismiss)
+    }
+}
+
+/** The owner's settings; [dismiss] is null when shown inside the settings screen. */
+@Composable
+fun OwnerPanel(vm: PadViewModel, dismiss: (() -> Unit)?) {
     val overview by vm.owner.collectAsState()
     val locked by vm.ownerLocked.collectAsState()
     val state by vm.state.collectAsState()
@@ -98,14 +107,13 @@ fun OwnerDialog(vm: PadViewModel, dismiss: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(overview) { if (overview != null) models = runCatching { vm.client?.models() }.getOrNull() ?: emptyList() }
     LaunchedEffect(overview) { if (overview != null) audit = runCatching { vm.client?.auditLog() }.getOrNull() ?: emptyList() }
-    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        HideSystemBars()
+    run {
         Box(Modifier.fillMaxSize().background(Ember.background)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("Owner"), style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f))
-                        IconButton(dismiss) { Icon(Icons.Rounded.Close, "Close") }
+                        Text(tr("Owner"), style = if (dismiss != null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                        if (dismiss != null) IconButton(dismiss) { Icon(Icons.Rounded.Close, "Close") }
                     }
                 }
                 if (locked) {
