@@ -25,8 +25,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -106,55 +104,78 @@ fun showTime(endedAtMs: Double): Double {
 
 @Composable
 fun ScoreShowEffects(t: Double, key: String, tier: ScoreShow.Tier, colors: List<Color>, confetti: Boolean, focus: Offset, modifier: Modifier = Modifier) {
-    val icons = listOf(Icons.Rounded.Star, Icons.Rounded.MusicNote, Icons.Rounded.AutoAwesome, Icons.Rounded.Mic, Icons.Rounded.Favorite, Icons.Rounded.LibraryMusic)
-        .map { rememberVectorPainter(it) }
-    val crown = rememberVectorPainter(Icons.Rounded.WorkspacePremium)
-    val trophy = rememberVectorPainter(Icons.Rounded.EmojiEvents)
     val rnd = remember(key) { ShowRandom(key) }
     val s = LocalDensity.current.density * 0.7f
     Canvas(modifier.fillMaxSize()) {
-        val p = ShowPainter(this, t, rnd, tier, colors.ifEmpty { listOf(Color.White) }, confetti, s, Offset(size.width * focus.x, size.height * focus.y))
-        var symbols = icons
-        if (tier == ScoreShow.Tier.Legend) symbols = symbols + crown
-        if (tier >= ScoreShow.Tier.Fireworks) symbols = symbols + trophy
-        p.paint(symbols, setOf(crown, trophy))
+        ShowPainter(this, t, rnd, tier, colors.ifEmpty { listOf(Color.White) }, confetti, s.toDouble(), Offset(size.width * focus.x, size.height * focus.y)).paint()
     }
 }
 
+/** Same formulas as ShowPainter in ScoreShow.swift. */
 private class ShowPainter(
     val d: DrawScope, val t: Double, val rnd: ShowRandom, val tier: ScoreShow.Tier, val colors: List<Color>,
-    val confetti: Boolean, val s: Float, val c: Offset,
+    val confetti: Boolean, val s: Double, val c: Offset,
 ) {
     val w = d.size.width.toDouble()
     val h = d.size.height.toDouble()
     val diag = hypot(w, h)
+    val focal = 1400 * s
+    val cx = c.x.toDouble()
+    val cy = c.y.toDouble()
     fun color(i: Int) = colors[abs(i) % colors.size]
     fun pt(x: Double, y: Double) = Offset(x.toFloat(), y.toFloat())
     private fun kick(at: Double): Double { val x = t - at; return if (x > 0) exp(-x * 7) else 0.0 }
+    private val settle get() = max(0.0, 1 - (t - (ScoreShow.STAMP + 1.5)) / 1.5)
+    private fun a(v: Double) = v.toFloat().coerceIn(0f, 1f)
 
-    fun paint(symbols: List<Painter>, golden: Set<Painter>) {
+    private fun project(x: Double, y: Double, z: Double): Pair<Offset, Double> {
+        val k = focal / max(focal * 0.25, focal + z)
+        return pt(cx + x * k, cy + y * k) to k
+    }
+
+    private fun line(from: Offset, to: Offset, brush: Brush, width: Double) =
+        d.drawLine(brush, from, to, width.toFloat(), StrokeCap.Round, blendMode = BlendMode.Plus)
+
+    private fun dot(at: Offset, r: Double, color: Color) = d.drawCircle(color, r.toFloat(), at, blendMode = BlendMode.Plus)
+
+    private fun glow(at: Offset, r: Double, colors: List<Color>) {
+        if (r <= 0.5) return
+        d.drawCircle(Brush.radialGradient(colors, at, r.toFloat()), r.toFloat(), at, blendMode = BlendMode.Plus)
+    }
+
+    fun paint() {
         vignette()
+        halo()
         beams()
         if (t < ScoreShow.BURST + 0.2) { converge(); core() }
         rays()
         shockwaves(ScoreShow.BURST, 3, Color.White)
-        sparks(ScoreShow.BURST, 150, 1, 1500.0)
+        sparks(ScoreShow.BURST, if (tier == ScoreShow.Tier.Gentle) 160 else 260, 1, 1500.0)
+        glitter()
+        flare(ScoreShow.BURST, 1.0)
         if (t >= ScoreShow.STAMP) {
+            flare(ScoreShow.STAMP, 0.55)
             shockwaves(ScoreShow.STAMP, 2, if (tier == ScoreShow.Tier.Legend) ScoreShow.gold else color(0))
-            sparks(ScoreShow.STAMP, if (tier >= ScoreShow.Tier.Fireworks) 90 else 50, 2, 1000.0)
+            sparks(ScoreShow.STAMP, if (tier >= ScoreShow.Tier.Fireworks) 140 else 70, 2, 1000.0)
         }
-        if (tier >= ScoreShow.Tier.Fireworks) fireworks()
+        fireworks()
         if (tier == ScoreShow.Tier.Legend) goldRain()
-        if (tier == ScoreShow.Tier.Gentle) bubbles()
-        objects(symbols, golden)
-        if (confetti && tier != ScoreShow.Tier.Gentle) confettiFall()
+        if (confetti && tier != ScoreShow.Tier.Gentle) confettiCannons()
         flash()
     }
 
     private fun vignette() {
-        val dim = min(1.0, t / 1.2) * (if (t < ScoreShow.BURST) 0.62 else 0.62 - 0.22 * min(1.0, (t - ScoreShow.BURST) / 2))
+        val target = if (t < ScoreShow.BURST) 0.66 else 0.66 - 0.2 * min(1.0, (t - ScoreShow.BURST) / 2.5)
+        val dim = min(1.0, t / 1.2) * target
         if (dim <= 0) return
-        d.drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = (dim * 0.35).toFloat()), Color.Black.copy(alpha = dim.toFloat())), c, (diag * 0.6).toFloat()))
+        d.drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = a(dim * 0.3)), Color.Black.copy(alpha = a(dim))), c, (diag * 0.6).toFloat()))
+    }
+
+    private fun halo() {
+        if (t <= ScoreShow.BURST) return
+        val al = 0.22 * min(1.0, (t - ScoreShow.BURST) / 0.8)
+        val col = if (tier == ScoreShow.Tier.Legend) ScoreShow.gold else color(0)
+        glow(c, 420 * s, listOf(col.copy(alpha = a(al)), col.copy(alpha = a(al * 0.35)), Color.Transparent))
     }
 
     private fun beams() {
@@ -166,59 +187,105 @@ private class ShowPainter(
         origins.forEachIndexed { i, o ->
             val sweep = (1 - ScoreShow.easeOut(t / ScoreShow.BURST)) * (if (i % 2 == 0) 1 else -1) * 0.5
             val toward = atan2((c.y - o.y).toDouble(), (c.x - o.x).toDouble()) + sweep
-            val width = 0.09 + 0.02 * sin(t * 3 + i)
-            val path = Path().apply {
-                moveTo(o.x, o.y)
-                lineTo((o.x + cos(toward - width) * diag).toFloat(), (o.y + sin(toward - width) * diag).toFloat())
-                lineTo((o.x + cos(toward + width) * diag).toFloat(), (o.y + sin(toward + width) * diag).toFloat())
-                close()
+            listOf(0 to 0.11, 1 to 0.035).forEach { (layer, width) ->
+                val path = Path().apply {
+                    moveTo(o.x, o.y)
+                    lineTo((o.x + cos(toward - width) * diag).toFloat(), (o.y + sin(toward - width) * diag).toFloat())
+                    lineTo((o.x + cos(toward + width) * diag).toFloat(), (o.y + sin(toward + width) * diag).toFloat())
+                    close()
+                }
+                val al = (if (layer == 0) 0.12 else 0.22) * fadeIn * fadeOut * pulse
+                val col = if (layer == 0) color(i) else Color.White
+                d.drawPath(path, Brush.radialGradient(listOf(col.copy(alpha = a(al)), col.copy(alpha = a(al * 0.35)), Color.Transparent), o, (diag * 0.9).toFloat()), blendMode = BlendMode.Plus)
             }
-            val a = (0.16 * fadeIn * fadeOut * pulse).toFloat().coerceAtMost(1f)
-            d.drawPath(path, Brush.radialGradient(listOf(color(i).copy(alpha = a), color(i).copy(alpha = a * 0.4f), Color.Transparent), o, (diag * 0.9).toFloat()), blendMode = BlendMode.Plus)
+            for (k in 0 until 14) {
+                val along = ((rnd(i * 20 + k, 81) + t * 0.08) % 1.0) * diag * 0.7
+                val off = (rnd(i * 20 + k, 82) - 0.5) * 0.16
+                dot(pt(o.x + cos(toward + off) * along, o.y + sin(toward + off) * along), (1 + 1.6 * rnd(i * 20 + k, 83)) * s, Color.White.copy(alpha = a(0.5 * fadeIn * fadeOut)))
+            }
         }
     }
 
     private fun converge() {
-        for (i in 0 until 110) {
+        for (i in 0 until 140) {
             val delay = rnd(i, 1) * 0.6
             if (t <= delay) continue
-            val p = ((t - delay) / (ScoreShow.BURST - delay)).coerceIn(0.0, 1.0).pow(2.2)
+            fun at(time: Double): Pair<Offset, Double> {
+                val p = ((time - delay) / (ScoreShow.BURST - delay)).coerceIn(0.0, 1.0).pow(2.2)
+                val r = diag * (0.35 + 0.3 * rnd(i, 2)) * (1 - p)
+                val an = rnd(i, 3) * PI * 2 + p * (2.4 + rnd(i, 4))
+                return pt(cx + cos(an) * r, cy + sin(an) * r * 0.8) to p
+            }
+            val (head, p) = at(t)
             if (p >= 1) continue
-            val r0 = diag * (0.35 + 0.3 * rnd(i, 2))
-            val a = rnd(i, 3) * PI * 2 + p * (2.4 + rnd(i, 4))
-            val r = r0 * (1 - p)
-            val at = pt(c.x + cos(a) * r, c.y + sin(a) * r * 0.8)
-            val rad = ((2 + 3 * rnd(i, 5)) * s * (0.6 + p)).toFloat()
-            d.drawCircle(Brush.radialGradient(listOf(color(i).copy(alpha = (0.5 * p + 0.2).toFloat()), Color.Transparent), at, rad * 3), rad * 3, at, blendMode = BlendMode.Plus)
-            d.drawCircle(Color.White.copy(alpha = 0.9f), rad, at, blendMode = BlendMode.Plus)
+            val tail = at(t - 0.08).first
+            val wd = (1.2 + 2.2 * rnd(i, 5)) * s * (0.6 + p)
+            line(tail, head, SolidColor(color(i).copy(alpha = a(0.35 * (0.3 + p)))), wd * 4)
+            line(tail, head, Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.95f)), tail, head), wd)
         }
     }
 
     private fun core() {
         val g = ScoreShow.easeOut(t / ScoreShow.BURST)
-        val r = ((30 + 140 * g + 40 * kick(ScoreShow.PUSH1) + 60 * kick(ScoreShow.PUSH2)) * s).toFloat()
-        val a = (if (t < ScoreShow.BURST) 0.25 + 0.5 * g else max(0.0, 0.75 - (t - ScoreShow.BURST) * 4)).toFloat()
-        if (r <= 0f) return
-        d.drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = a), color(0).copy(alpha = a * 0.6f), Color.Transparent), c, r), r, c, blendMode = BlendMode.Plus)
+        val r = (30 + 160 * g + 40 * kick(ScoreShow.PUSH1) + 70 * kick(ScoreShow.PUSH2)) * s
+        val al = if (t < ScoreShow.BURST) 0.25 + 0.55 * g else max(0.0, 0.8 - (t - ScoreShow.BURST) * 4)
+        glow(c, r, listOf(Color.White.copy(alpha = a(al)), color(0).copy(alpha = a(al * 0.6)), Color.Transparent))
+        val spin = t * 1.4
+        for (k in 0 until 2) {
+            val ang = spin + k * PI / 2
+            val len = r * (1.6 + 0.6 * g)
+            line(pt(cx - cos(ang) * len, cy - sin(ang) * len), pt(cx + cos(ang) * len, cy + sin(ang) * len), SolidColor(Color.White.copy(alpha = a(al * 0.5))), 2 * s)
+        }
+    }
+
+    private fun flare(start: Double, strength: Double) {
+        val x = t - start
+        if (x <= 0 || x >= 1.2) return
+        val al = strength * exp(-x * 3.2)
+        val wd = diag * (0.35 + 0.5 * ScoreShow.easeOut(x / 0.3)) * strength
+        val ht = 7 * s * (1 - x / 1.2) + 1
+        d.drawOval(
+            Brush.horizontalGradient(listOf(Color.Transparent, color(0).copy(alpha = a(al * 0.6)), Color.White.copy(alpha = a(al)), color(0).copy(alpha = a(al * 0.6)), Color.Transparent), (cx - wd).toFloat(), (cx + wd).toFloat()),
+            pt(cx - wd, cy - ht / 2), Size((wd * 2).toFloat(), ht.toFloat()), blendMode = BlendMode.Plus,
+        )
+        star(c, 160 * s * strength * (1 + x), al, Color.White)
+        for (k in 1..3) {
+            val f = k * 0.45
+            val at = pt(cx + (w / 2 - cx) * f * 2, cy + (h / 2 - cy) * f * 2 + k * 30 * s)
+            val r = (24 + 30 * k) * s
+            d.drawCircle(Brush.radialGradient(0.6f to color(k).copy(alpha = a(al * 0.18)), 0.8f to color(k).copy(alpha = a(al * 0.08)), 1f to Color.Transparent, center = at, radius = r.toFloat()),
+                r.toFloat(), at, blendMode = BlendMode.Plus)
+        }
+    }
+
+    private fun star(at: Offset, r: Double, al: Double, col: Color) {
+        if (r <= 0.5 || al <= 0.01) return
+        for (horizontal in listOf(true, false)) {
+            val len = if (horizontal) r else r * 0.7
+            val th = max(1.0, r * 0.035)
+            val brush = Brush.radialGradient(listOf(col.copy(alpha = a(al)), Color.Transparent), at, len.toFloat())
+            if (horizontal) d.drawOval(brush, pt(at.x - len, at.y - th), Size((len * 2).toFloat(), (th * 2).toFloat()), blendMode = BlendMode.Plus)
+            else d.drawOval(brush, pt(at.x - th, at.y - len), Size((th * 2).toFloat(), (len * 2).toFloat()), blendMode = BlendMode.Plus)
+        }
     }
 
     private fun rays() {
-        if (t <= ScoreShow.BURST) return
-        val count = listOf(0, 8, 12, 16)[tier.ordinal]
+        if (t <= ScoreShow.BURST || settle <= 0) return
+        val count = listOf(0, 10, 14, 18)[tier.ordinal]
         if (count == 0) return
-        val a = (min(1.0, (t - ScoreShow.BURST) / 1.2) * (if (tier == ScoreShow.Tier.Legend) 0.2 else 0.12)).toFloat()
+        val al = min(1.0, (t - ScoreShow.BURST) / 1.2) * settle * (if (tier == ScoreShow.Tier.Legend) 0.2 else 0.12)
         val len = diag * 0.75
         for (i in 0 until count) {
             val ang = i.toDouble() / count * PI * 2 + t * 0.12
-            val wd = PI / count * 0.45
+            val wd = PI / count * (0.25 + 0.3 * rnd(i, 91))
             val path = Path().apply {
                 moveTo(c.x, c.y)
-                lineTo((c.x + cos(ang - wd) * len).toFloat(), (c.y + sin(ang - wd) * len).toFloat())
-                lineTo((c.x + cos(ang + wd) * len).toFloat(), (c.y + sin(ang + wd) * len).toFloat())
+                lineTo((cx + cos(ang - wd) * len).toFloat(), (cy + sin(ang - wd) * len).toFloat())
+                lineTo((cx + cos(ang + wd) * len).toFloat(), (cy + sin(ang + wd) * len).toFloat())
                 close()
             }
             val col = if (tier == ScoreShow.Tier.Legend) ScoreShow.gold else color(i)
-            d.drawPath(path, Brush.radialGradient(listOf(col.copy(alpha = a), Color.Transparent), c, len.toFloat()), blendMode = BlendMode.Plus)
+            d.drawPath(path, Brush.radialGradient(listOf(col.copy(alpha = a(al)), Color.Transparent), c, len.toFloat()), blendMode = BlendMode.Plus)
         }
     }
 
@@ -226,145 +293,154 @@ private class ShowPainter(
         for (k in 0 until count) {
             val x = t - start - k * 0.13
             if (x <= 0 || x >= 1.4) continue
-            val r = (ScoreShow.easeOut(x / 1.4) * diag * 0.55).toFloat()
-            val a = ((1 - x / 1.4) * 0.8).toFloat()
-            d.drawCircle(col.copy(alpha = a), r, c, style = Stroke(((14 - k * 4) * s * (1 - x / 1.4) + 1).toFloat()), blendMode = BlendMode.Plus)
+            val r = ScoreShow.easeOut(x / 1.4) * diag * 0.55
+            val al = (1 - x / 1.4) * 0.8
+            val wd = (16 - k * 4) * s * (1 - x / 1.4) + 1
+            val tl = pt(cx - r, cy - r * 0.92)
+            val sz = Size((r * 2).toFloat(), (r * 1.84).toFloat())
+            d.drawOval(col.copy(alpha = a(al * 0.35)), tl, sz, style = Stroke((wd * 3).toFloat()), blendMode = BlendMode.Plus)
+            d.drawOval(col.copy(alpha = a(al)), tl, sz, style = Stroke(wd.toFloat()), blendMode = BlendMode.Plus)
         }
     }
 
     private fun sparks(start: Double, count: Int, id: Int, speed: Double) {
         val x = t - start
-        if (x <= 0 || x >= 2.8) return
+        if (x <= 0 || x >= 3) return
         for (i in 0 until count) {
-            val life = 1.4 + 1.3 * rnd(i, id * 10 + 1)
+            val life = 1.3 + 1.5 * rnd(i, id * 10 + 1)
             if (x >= life) continue
-            val ang = rnd(i, id * 10 + 2) * PI * 2
+            val u = rnd(i, id * 10 + 2) * 2 - 1
+            val th = rnd(i, id * 10 + 5) * PI * 2
+            val q = sqrt(1 - u * u)
             val v = speed * (0.35 + 0.65 * rnd(i, id * 10 + 3)) * s
-            val drag = 1.8
-            val dist = v * (1 - exp(-drag * x)) / drag
-            val fall = 260.0 * s * x * x
-            val head = pt(c.x + cos(ang) * dist, c.y + sin(ang) * dist + fall)
-            val vNow = v * exp(-drag * x)
-            val tail = pt(head.x - cos(ang) * vNow * 0.045, head.y - sin(ang) * vNow * 0.045 - 2 * 260.0 * s * x * 0.045)
-            val fade = (1 - x / life).toFloat()
+            fun pos(e0: Double): Pair<Offset, Double> {
+                val e = max(0.0, e0)
+                val dist = v * (1 - exp(-1.8 * e)) / 1.8
+                return project(q * cos(th) * dist, q * sin(th) * dist + 260 * s * e * e, u * dist)
+            }
+            val (head, k) = pos(x)
+            val tail = pos(x - 0.05).first
+            val fade = (1 - x / life).pow(1.3) * min(1.0, 0.35 + 0.65 * k)
+            val wd = (1.4 + 2.4 * rnd(i, id * 10 + 4)) * s * k
             val col = if (tier == ScoreShow.Tier.Legend && i % 3 == 0) ScoreShow.gold else color(i)
-            d.drawLine(Brush.linearGradient(listOf(Color.Transparent, col.copy(alpha = fade), Color.White.copy(alpha = fade)), tail, head), tail, head,
-                ((2 + 2.5 * rnd(i, id * 10 + 4)) * s).toFloat(), StrokeCap.Round, blendMode = BlendMode.Plus)
+            line(tail, head, SolidColor(col.copy(alpha = a(fade * 0.35))), wd * 4)
+            line(tail, head, Brush.linearGradient(listOf(col.copy(alpha = 0f), col.copy(alpha = a(fade)), Color.White.copy(alpha = a(fade))), tail, head), wd)
+            if (i % 7 == 0 && fade > 0.3) star(head, 26 * s * k * fade, fade * (0.6 + 0.4 * sin(x * 40 + i)), Color.White)
+        }
+    }
+
+    private fun glitter() {
+        val x = t - ScoreShow.BURST
+        if (x <= 0 || x >= 4) return
+        for (i in 0 until 110) {
+            val life = 1.8 + 2.2 * rnd(i, 41)
+            if (x >= life) continue
+            val u = rnd(i, 42) * 2 - 1
+            val th = rnd(i, 43) * PI * 2
+            val q = sqrt(1 - u * u)
+            val dist = (120 + 420 * rnd(i, 44)) * s * ScoreShow.easeOut(x / 1.6)
+            val (at, k) = project(q * cos(th) * dist, q * sin(th) * dist + 20 * s * x, u * dist)
+            val tw = 0.5 + 0.5 * sin(x * (14 + 10 * rnd(i, 45)) + i)
+            val al = (1 - x / life) * tw * min(1.0, k)
+            dot(at, (0.8 + 1.4 * rnd(i, 46)) * s * k, (if (i % 4 == 0) color(i) else Color.White).copy(alpha = a(al)))
         }
     }
 
     private fun fireworks() {
-        val interval = if (tier == ScoreShow.Tier.Legend) 0.55 else 0.95
-        val since = t - ScoreShow.STAMP
-        if (since <= 0) return
-        val newest = (since / interval).toInt()
-        for (n in max(0, newest - 4)..newest) {
-            val x = t - (ScoreShow.STAMP + n * interval)
-            if (x <= 0) continue
+        val shells = listOf(0, 0, 3, 6)[tier.ordinal]
+        if (shells == 0) return
+        val interval = if (tier == ScoreShow.Tier.Legend) 0.45 else 0.7
+        for (n in 0 until shells) {
+            val x = t - (ScoreShow.STAMP - 0.4 + n * interval)
+            if (x <= 0 || x >= 3.2) continue
             val base = n * 7 + 100
-            val target = pt(w * (0.12 + 0.76 * rnd(base, 1)), h * (0.12 + 0.33 * rnd(base, 2)))
+            val target = pt(w * (if (n % 2 == 0) 0.08 + 0.3 * rnd(base, 1) else 0.62 + 0.3 * rnd(base, 1)), h * (0.12 + 0.3 * rnd(base, 2)))
             val rise = 0.6
-            val col = if (tier == ScoreShow.Tier.Legend && n % 2 == 0) ScoreShow.gold else color(n)
+            val col = if (tier == ScoreShow.Tier.Legend && n % 2 == 0) ScoreShow.gold else color(n + 1)
             if (x < rise) {
                 val p = ScoreShow.easeOut(x / rise)
-                val at = pt(target.x.toDouble(), h + 20 - (h + 20 - target.y) * p)
-                d.drawCircle(Color.White, 4 * s, at, blendMode = BlendMode.Plus)
-                val end = Offset(at.x, at.y + 70 * s)
-                d.drawLine(Brush.linearGradient(listOf(col.copy(alpha = 0.9f), Color.Transparent), at, end), at, end, 3 * s, blendMode = BlendMode.Plus)
+                val y0 = h + 20
+                val at = pt(target.x.toDouble(), y0 - (y0 - target.y) * p)
+                val len = 90 * s * (1 - p * 0.6)
+                val end = pt(at.x.toDouble(), at.y + len)
+                line(at, end, Brush.linearGradient(listOf(Color.White, col.copy(alpha = 0.7f), Color.Transparent), at, end), 3 * s)
+                for (k in 0 until 6) {
+                    if (x - k * 0.05 <= 0) continue
+                    dot(pt(at.x + (rnd(base + k, 9) - 0.5) * 16 * s, at.y + k * 14 * s), 1.4 * s, ScoreShow.gold.copy(alpha = a(0.8 - k * 0.12)))
+                }
                 continue
             }
             val e = x - rise
-            if (e >= 2) continue
-            val fade = 1 - e / 2
-            if (e < 0.25) {
-                val r = (120 * s * (1 - e / 0.25)).toFloat()
-                if (r > 0) d.drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.6f), col.copy(alpha = 0.3f), Color.Transparent), target, r), r, target, blendMode = BlendMode.Plus)
-            }
-            for (i in 0 until 64) {
-                val ang = i / 64.0 * PI * 2 + rnd(base, 3)
-                val v = (260 + 60 * rnd(base + i, 4)) * s
-                val dist = v * (1 - exp(-2.2 * e)) / 2.2
-                val at = pt(target.x + cos(ang) * dist, target.y + sin(ang) * dist + 70.0 * s * e * e)
-                val twinkle = 0.6 + 0.4 * sin(e * 30 + i)
-                d.drawCircle((if (i % 5 == 0) Color.White else col).copy(alpha = (fade * twinkle).toFloat().coerceIn(0f, 1f)), 2.6f * s, at, blendMode = BlendMode.Plus)
+            if (e < 0.3) glow(target, 160 * s * (1 - e / 0.3), listOf(Color.White.copy(alpha = 0.7f), col.copy(alpha = 0.35f), Color.Transparent))
+            val count = 120
+            val v = (300 + 80 * rnd(base, 4)) * s
+            for (i in 0 until count) {
+                val z = 1 - 2 * (i + 0.5) / count
+                val q = sqrt(1 - z * z)
+                val th = i * 2.399963 + rnd(base, 3) * 6.28
+                fun pos(e0: Double): Pair<Offset, Double> {
+                    val ee = max(0.0, e0)
+                    val dd = v * (1 - exp(-2.4 * ee)) / 2.4
+                    val k = focal / (focal + z * dd)
+                    return pt(target.x + q * cos(th) * dd * k, target.y + (q * sin(th) * dd + 90 * s * ee * ee) * k) to k
+                }
+                val life = 1.9 + 0.6 * rnd(base + i, 5)
+                if (e >= life) continue
+                val (head, k) = pos(e)
+                val tail = pos(e - 0.14).first
+                var fade = (1 - e / life) * min(1.0, 0.4 + 0.6 * k)
+                if (e > life * 0.65) fade *= if (rnd(base + i, (e * 30).toInt()) > 0.5) 1.0 else 0.15
+                val wd = 2.2 * s * k
+                line(tail, head, Brush.linearGradient(listOf(col.copy(alpha = 0f), col.copy(alpha = a(fade))), tail, head), wd)
+                dot(head, wd * 1.1, Color.White.copy(alpha = a(fade)))
             }
         }
     }
 
     private fun goldRain() {
-        if (t <= ScoreShow.STAMP) return
         val x = t - ScoreShow.STAMP
-        for (i in 0 until 70) {
-            val e = x - rnd(i, 61) * 2
+        if (x <= 0 || x >= 6) return
+        for (i in 0 until 90) {
+            val e = x - rnd(i, 61) * 1.5
             if (e <= 0) continue
-            val speed = (120 + 120 * rnd(i, 62)) * s
-            val y = (e * speed) % (h + 40) - 20
+            val speed = (160 + 160 * rnd(i, 62)) * s
+            val y = e * speed - 20
+            if (y >= h + 10) continue
             val px = w * rnd(i, 63) + sin(e * 1.5 + i) * 14 * s
             val tw = 0.5 + 0.5 * sin(e * 9 + i * 2)
-            d.drawCircle(ScoreShow.gold.copy(alpha = (0.4 + 0.6 * tw).toFloat()), ((1.5 + 1.5 * rnd(i, 64)) * s).toFloat(), pt(px, y), blendMode = BlendMode.Plus)
+            val r = (1.2 + 1.8 * rnd(i, 64)) * s
+            line(pt(px, y - speed * 0.05), pt(px, y), SolidColor(ScoreShow.gold.copy(alpha = a((0.3 + 0.7 * tw) * 0.8))), r * 1.4)
         }
     }
 
-    private fun bubbles() {
-        if (t <= ScoreShow.BURST) return
+    private fun confettiCannons() {
         val x = t - ScoreShow.BURST
-        for (i in 0 until 40) {
-            val e = x - rnd(i, 71) * 3
-            if (e <= 0) continue
-            val speed = (50 + 70 * rnd(i, 72)) * s
-            val y = h + 40 - (e * speed) % (h + 80)
-            val px = w * rnd(i, 73) + sin(e * 1.2 + i) * 24 * s
-            val r = ((8 + 22 * rnd(i, 74)) * s).toFloat()
-            val at = pt(px, y)
-            d.drawCircle(color(i).copy(alpha = 0.45f), r, at, style = Stroke(1.5f * s), blendMode = BlendMode.Plus)
-            d.drawCircle(Color.White.copy(alpha = 0.35f), r * 0.45f, Offset(at.x - r * 0.3f, at.y - r * 0.3f), blendMode = BlendMode.Plus)
-        }
-    }
-
-    private fun objects(symbols: List<Painter>, golden: Set<Painter>) {
-        if (t <= ScoreShow.BURST) return
-        val count = listOf(14, 22, 26, 30)[tier.ordinal]
-        val x = t - ScoreShow.BURST
+        if (x <= 0 || x >= 9) return
+        val count = if (tier == ScoreShow.Tier.Bright) 90 else 140
+        val drag = 2.2
+        val gravity = 520 * s
         for (i in 0 until count) {
-            val depth = 0.45 + 0.55 * rnd(i, 21)
-            val ang = rnd(i, 22) * PI * 2
-            val throwDist = (180 + 320 * rnd(i, 23)) * s * depth
-            val out = ScoreShow.easeOut(x / 1.1)
-            val rise = max(0.0, x - 0.6) * (26 + 40 * rnd(i, 24)) * s * depth
-            val span = h + 160 * s
-            var y = (c.y + sin(ang) * throwDist * out * 0.75 - rise + 80 * s) % span
-            if (y < 0) y += span
-            val at = pt(c.x + cos(ang) * throwDist * out + sin(x * (0.8 + rnd(i, 25)) + i) * 18 * s, y - 80 * s)
-            val grow = ScoreShow.pop(t, ScoreShow.BURST + rnd(i, 26) * 0.25)
-            val side = ((34 + 46 * rnd(i, 27)) * s * depth * grow).toFloat()
-            if (side <= 1f) continue
-            val painter = symbols[i % symbols.size]
-            val col = if ((tier == ScoreShow.Tier.Legend && i % 3 == 0) || painter in golden) ScoreShow.gold else color(i)
-            val rot = Math.toDegrees(sin(x * (0.6 + rnd(i, 28)) + i) * 0.5).toFloat()
-            d.withTransform({ translate(at.x - side / 2, at.y - side / 2); rotate(rot, Offset(side / 2, side / 2)) }) {
-                with(painter) { draw(Size(side, side), alpha = (0.35 + 0.55 * depth).toFloat(), colorFilter = ColorFilter.tint(col)) }
-            }
-        }
-    }
-
-    private fun confettiFall() {
-        if (t <= ScoreShow.BURST) return
-        val x = t - ScoreShow.BURST
-        val count = if (tier == ScoreShow.Tier.Bright) 70 else 100
-        for (i in 0 until count) {
-            val e = x - rnd(i, 31) * 2.5
+            val left = i % 2 == 0
+            val e = x - rnd(i, 31) * 0.25
             if (e <= 0) continue
-            val speed = (140 + 170 * rnd(i, 32)) * s
-            val y = (e * speed) % (h + 60) - 30
-            val px = w * rnd(i, 33) + sin(e * 2 + i) * 22 * s
+            val spread = 0.25 + 0.55 * rnd(i, 32)
+            val ang = -PI / 2 + (if (left) spread else -spread)
+            val v = (1300 + 900 * rnd(i, 33)) * s
+            val decay = (1 - exp(-drag * e)) / drag
+            val px = (if (left) 0.0 else w) + cos(ang) * v * decay + sin(e * (2 + 2 * rnd(i, 36)) + i) * 26 * s * min(1.0, e)
+            val py = h + 10 + sin(ang) * v * decay + gravity / drag * (e - decay)
+            if (py >= h + 40) continue
             val col = if (tier == ScoreShow.Tier.Legend && i % 4 == 0) ScoreShow.gold else color(i)
-            val flip = cos(e * (3 + 4 * rnd(i, 35))).toFloat()
+            val shade = (0.75 + 0.25 * sin(e * 7 + i)) * min(1.0, (9 - x) / 2)
+            val flip = cos(e * (4 + 6 * rnd(i, 35))).toFloat()
             d.withTransform({
-                translate(px.toFloat(), y.toFloat())
-                rotate(Math.toDegrees(e * (2 + 3 * rnd(i, 34))).toFloat(), Offset.Zero)
+                translate(px.toFloat(), py.toFloat())
+                rotate(Math.toDegrees(e * (2 + 4 * rnd(i, 34))).toFloat(), Offset.Zero)
                 scale(if (abs(flip) < 0.01f) 0.01f else flip, 1f, Offset.Zero)
             }) {
-                drawRoundRect(col.copy(alpha = 0.9f), Offset(-6 * s, -11 * s), Size(12 * s, 22 * s), androidx.compose.ui.geometry.CornerRadius(3 * s))
+                val sz = s.toFloat()
+                if (i % 5 == 0) drawCircle(col.copy(alpha = a(0.95 * shade)), 6 * sz, Offset.Zero)
+                else drawRoundRect(col.copy(alpha = a(0.95 * shade)), Offset(-5 * sz, -10 * sz), Size(10 * sz, 20 * sz), androidx.compose.ui.geometry.CornerRadius(2 * sz))
             }
         }
     }
@@ -372,7 +448,7 @@ private class ShowPainter(
     private fun flash() {
         val x = t - ScoreShow.BURST
         if (x <= 0 || x >= 0.6) return
-        d.drawRect(Color.White.copy(alpha = (0.75 * exp(-x * 8)).toFloat()))
+        d.drawRect(Color.White.copy(alpha = a(0.75 * exp(-x * 8))))
     }
 }
 
