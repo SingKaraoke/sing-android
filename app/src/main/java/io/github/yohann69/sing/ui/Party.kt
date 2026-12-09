@@ -38,19 +38,20 @@ fun grade(total: Int) = when { total >= 95 -> "S"; total >= 85 -> "A"; total >= 
 /** Tonight at a glance: who is here, what was sung, what guests asked for and what everyone wants to sing.
  *  On a phone the stage has no up-next column, so the queue opens this page. */
 @Composable
-fun TonightPage(vm: PadViewModel, wide: Boolean) {
+fun TonightPage(vm: PadViewModel, wide: Boolean, addSinger: () -> Unit) {
     val state by vm.state.collectAsState()
     val me by vm.singerId.collectAsState()
     var history by remember { mutableStateOf(emptyList<PlayedSong>()) }
+    var historyKnown by remember { mutableStateOf(true) }
     var wishes by remember { mutableStateOf(emptyMap<Long, List<SongSummary>>()) }
     var song by remember { mutableStateOf<SongSummary?>(null) }
     LaunchedEffect(state.result?.entryID, state.nowPlaying.entry?.id) {
-        history = runCatching { vm.client?.stats("tonight")?.history }.getOrNull() ?: history
+        runCatching { vm.client?.stats("tonight") }.getOrNull()?.let { historyKnown = it.history != null; history = it.history.orEmpty() }
     }
     val present = remember(state.singers, state.queue, history, me) {
         val ids = (state.queue.flatMap { it.singers.map(Singer::id) } + history.flatMap { it.singers.map(Singer::id) } + listOfNotNull(me) +
             listOfNotNull(state.nowPlaying.entry).flatMap { it.singers.map(Singer::id) }).toSet()
-        state.singers.filter { it.id in ids }.ifEmpty { state.singers.take(8) }
+        state.singers.sortedByDescending { it.id in ids }
     }
     LaunchedEffect(present.map { it.id }) {
         wishes = present.take(8).associate { s -> s.id to (runCatching { vm.client?.wishes(s.id) }.getOrNull() ?: emptyList()) }.filterValues { it.isNotEmpty() }
@@ -63,6 +64,7 @@ fun TonightPage(vm: PadViewModel, wide: Boolean) {
                     val next = state.queue.indexOfFirst { e -> e.singers.any { it.id == s.id } }
                     WhoCard(vm, s, s.id == me, history.count { h -> h.singers.any { it.id == s.id } }, state.queue.getOrNull(next)?.song?.title, if (next >= 0) next + 1 else null, wishes[s.id].orEmpty().isNotEmpty())
                 }
+                item { AddCard(addSinger) }
             }
         }
         if (state.requests.isNotEmpty()) {
@@ -70,7 +72,7 @@ fun TonightPage(vm: PadViewModel, wide: Boolean) {
             items(state.requests, key = { "q" + it.id }) { r -> RequestRow(vm, r) }
         }
         item { Heading(tr("Sung tonight"), Icons.Rounded.History) }
-        if (history.isEmpty()) item { Text(tr("Nothing sung yet tonight."), color = Ember.text.copy(alpha = 0.6f)) }
+        if (history.isEmpty()) item { Text(tr(if (historyKnown) "Nothing sung yet tonight." else "Update Sing on the Mac to see the songs sung tonight."), color = Ember.text.copy(alpha = 0.6f)) }
         items(history, key = { "h${it.song.id}-${it.startedAt}" }) { h -> HistoryRow(vm, h) { song = h.song } }
         if (wishes.isNotEmpty()) {
             item { Heading(tr("Want to sing"), Icons.Rounded.Favorite) }
@@ -147,6 +149,17 @@ private fun WhoCard(vm: PadViewModel, s: Singer, mine: Boolean, sung: Int, next:
             if (hasWishes) DropdownMenuItem({ Text(tr("Queue their next wish")) }, { menu = false; vm.queueWishOf(s) }, leadingIcon = { Icon(Icons.Rounded.Add, null) })
             if (mine && !hasWishes) DropdownMenuItem({ Text(tr("That's you")) }, { menu = false }, enabled = false)
         }
+    }
+}
+
+@Composable
+private fun AddCard(onClick: () -> Unit) {
+    Column(
+        Modifier.width(160.dp).height(145.dp).clip(RoundedCornerShape(22.dp)).border(2.dp, Ember.accentSoft.copy(alpha = 0.5f), RoundedCornerShape(22.dp)).clickable(onClick = onClick).padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.Rounded.PersonAdd, null, Modifier.size(36.dp), tint = Ember.accentSoft)
+        Text(tr("Add a singer"), fontWeight = FontWeight.Bold, color = Ember.accentSoft, modifier = Modifier.padding(top = 8.dp))
     }
 }
 

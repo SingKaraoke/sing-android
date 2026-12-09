@@ -149,7 +149,7 @@ fun SearchPage(vm: PadViewModel) {
                     MenuPill(tr(sorts.first { it.first == sort }.second), sort != "relevance", Icons.Rounded.Sort, sorts.map { (k, l) -> tr(l) to { sort = k } })
                     Box(Modifier.width(1.dp).height(20.dp).background(Color.White.copy(alpha = 0.15f)))
                     HumPill(vm) { hum = it; q = ""; seeAll = null }
-                    if (filtering) TextButton({ favorites = false; ready = false; duet = false; decade = null; genre = null; sort = "relevance" }) { Text(tr("Clear filters")) }
+                    if (filtering) Pill(tr("Clear filters"), false, Icons.Rounded.Close) { favorites = false; ready = false; duet = false; decade = null; genre = null; sort = "relevance" }
                 }
             }
             LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.fillMaxWidth().weight(1f), state = grid, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -59,6 +59,7 @@ fun Main(vm: PadViewModel) {
     var sub by rememberSaveable { mutableStateOf<Sub?>(null) }
     var panel by remember { mutableStateOf<LiveTab?>(null) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val me by vm.singerId.collectAsState()
     val state by vm.state.collectAsState()
@@ -111,7 +112,7 @@ fun Main(vm: PadViewModel) {
                 when (Page.entries[page]) {
                     Page.Search -> SearchPage(vm)
                     Page.Stage -> StageScreen(vm, wide) { panel = it }
-                    Page.Tonight -> TonightPage(vm, wide)
+                    Page.Tonight -> TonightPage(vm, wide) { adding = true }
                 }
             }
             if (pager.currentPage != Page.Stage.ordinal) MiniPlayer(vm, goStage)
@@ -135,4 +136,5 @@ fun Main(vm: PadViewModel) {
     }
     panel?.let { LivePanel(vm, it) { panel = null } }
     if (picking) SingerPicker(vm) { picking = false }
+    if (adding) SingerPicker(vm, create = true) { adding = false }
 }

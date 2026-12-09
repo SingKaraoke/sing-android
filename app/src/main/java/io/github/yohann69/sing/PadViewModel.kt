@@ -339,6 +339,20 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     fun chooseSinger(id: Long) { _singer.value = id; prefs.edit().putLong("singer", id).apply(); loadRatings(); loadWishes(); syncPhoneMic() }
 
+    /** Creates a singer (and picks them) or edits [existing]; [pin] null leaves the PIN alone, "" removes it. */
+    fun saveSinger(existing: Singer?, name: String, emoji: String, colorHex: String, pin: String?, onDone: (String?) -> Unit) = viewModelScope.launch {
+        val c = client ?: return@launch onDone("Not connected")
+        runCatching {
+            val s = if (existing == null) c.createSinger(name, emoji, colorHex) else existing.copy(name = name, emoji = emoji, colorHex = colorHex).also { c.updateSingerProfile(it) }
+            if (pin != null && (existing == null && pin.isNotEmpty() || existing != null)) c.setSingerPIN(s.id, pin.ifEmpty { null })
+            s
+        }.onSuccess { s ->
+            _state.update { st -> st.copy(singers = if (st.singers.any { it.id == s.id }) st.singers.map { if (it.id == s.id) s.copy(prefs = it.prefs) else it } else st.singers + s) }
+            if (existing == null) chooseSinger(s.id)
+            onDone(null)
+        }.onFailure { onDone(it.message ?: "Could not save") }
+    }
+
     fun createSinger(name: String, emoji: String? = null, colorHex: String? = null, onDone: (String?) -> Unit) = viewModelScope.launch {
         runCatching { client!!.createSinger(name, emoji, colorHex) }
             .onSuccess { chooseSinger(it.id); _state.update { st -> if (st.singers.any { s -> s.id == it.id }) st else st.copy(singers = st.singers + it) }; onDone(null) }

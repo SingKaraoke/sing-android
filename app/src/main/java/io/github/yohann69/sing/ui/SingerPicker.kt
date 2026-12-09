@@ -1,5 +1,22 @@
 package io.github.yohann69.sing.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -48,46 +65,53 @@ import io.github.yohann69.sing.protocol.Singer
 import io.github.yohann69.sing.tr
 import kotlinx.coroutines.delay
 
-private val emojis = listOf("🎤", "🎸", "🦄", "🔥", "🌟", "🐱", "🦊", "🐼", "👑", "🎧", "💃", "🕺", "🌈", "🍕", "🚀", "😎")
+private val emojis = listOf(
+    "🎤", "🎸", "🎹", "🥁", "🎷", "🎺", "🎧", "🎶", "💃", "🕺", "🪩", "✨", "🌟", "🔥", "⚡", "🌈",
+    "👑", "😎", "🤩", "🥳", "😈", "🤠", "🧚", "🦸", "🦄", "🐱", "🦊", "🐼", "🐯", "🦁", "🐸", "🐙",
+    "🦋", "🐝", "🌵", "🌸", "🍕", "🍩", "🍓", "🥑", "🚀", "🛸", "💎", "🎈", "🍀", "🌙", "☀️", "❤️",
+)
 private val colors = listOf("#FF8A3D", "#7BE07B", "#FFC145", "#B28DFF", "#FF5E3A", "#C6F06B", "#E8D44D", "#C08A5E", "#5EC8C0", "#FF7AA8")
 
-/** Big avatar cards for picking who sings on this device, and a card to add someone new. */
+/** Big avatar cards for picking who sings on this device; a full editor to add someone or (hosts, long press) change them. */
 @Composable
-fun SingerPicker(vm: PadViewModel, dismiss: () -> Unit) {
+fun SingerPicker(vm: PadViewModel, create: Boolean = false, dismiss: () -> Unit) {
     val state by vm.state.collectAsState()
     val me by vm.singerId.collectAsState()
-    var creating by remember { mutableStateOf(state.singers.isEmpty()) }
+    var editing by remember { mutableStateOf<Editing?>(if (create || state.singers.isEmpty()) Editing(null) else null) }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         HideSystemBars()
         Box(Modifier.fillMaxSize().background(Ember.background.copy(alpha = 0.96f))) {
             BlobBackground(null)
-            Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Who's singing?"), fontSize = 40.sp, fontWeight = FontWeight.Black)
-                        Text(tr("Pick yourself: your songs, scores and voice settings follow you."), color = Ember.text.copy(alpha = 0.7f))
+            AnimatedContent(editing, transitionSpec = {
+                if (targetState != null) (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut())
+                else (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+            }, label = "editor") { e ->
+                if (e != null) SingerEditor(vm, e.singer, close = { if (create) dismiss() else editing = null }, done = { if (e.singer == null) dismiss() else editing = null })
+                else Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Who's singing?"), fontSize = 40.sp, fontWeight = FontWeight.Black)
+                            Text(tr(if (vm.isHost) "Pick yourself. Hold a card to edit it." else "Pick yourself: your songs, scores and voice settings follow you."), color = Ember.text.copy(alpha = 0.7f))
+                        }
+                        FilledTonalIconButton(dismiss, Modifier.size(56.dp)) { Icon(Icons.Rounded.Close, tr("Close")) }
                     }
-                    FilledTonalIconButton(dismiss, Modifier.size(56.dp)) { Icon(Icons.Rounded.Close, tr("Close")) }
-                }
-                Spacer(Modifier.height(20.dp))
-                LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        AnimatedVisibility(creating, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                            NewSingerCard(vm) { creating = false; dismiss() }
+                    Spacer(Modifier.height(20.dp))
+                    LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        item { NewCard { editing = Editing(null) } }
+                        itemsIndexed(state.singers, key = { _, s -> s.id }) { i, s ->
+                            AvatarCard(s, s.id == me, i + 1, onLongClick = if (vm.isHost) ({ editing = Editing(s) }) else null) {
+                                vm.choose(s)
+                                if (s.prefs?.hasPIN != true || vm.isHost) dismiss()
+                            }
                         }
                     }
-                    itemsIndexed(state.singers, key = { _, s -> s.id }) { i, s ->
-                        AvatarCard(s, s.id == me, i) {
-                            vm.choose(s)
-                            if (s.prefs?.hasPIN != true || vm.isHost) dismiss()
-                        }
-                    }
-                    if (!creating) item { NewCard { creating = true } }
                 }
             }
         }
     }
 }
+
+private data class Editing(val singer: Singer?)
 
 @Composable
 private fun Appear(index: Int, content: @Composable (Float) -> Unit) {
@@ -96,8 +120,9 @@ private fun Appear(index: Int, content: @Composable (Float) -> Unit) {
     content(a.value)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AvatarCard(s: Singer, current: Boolean, index: Int, onClick: () -> Unit) = Appear(index) { t ->
+private fun AvatarCard(s: Singer, current: Boolean, index: Int, onLongClick: (() -> Unit)?, onClick: () -> Unit) = Appear(index) { t ->
     val c = hexColor(s.colorHex)
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (current) 1.04f else 1f, label = "scale")
@@ -106,7 +131,7 @@ private fun AvatarCard(s: Singer, current: Boolean, index: Int, onClick: () -> U
             .clip(RoundedCornerShape(28.dp))
             .background(if (current) c.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f))
             .border(if (current) BorderStroke(3.dp, c) else BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), RoundedCornerShape(28.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(onLongClick = onLongClick, onClick = onClick)
             .padding(vertical = 22.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -141,39 +166,126 @@ private fun NewCard(onClick: () -> Unit) {
     }
 }
 
+/** Create or edit a singer: a live preview on one side, name, emoji, colour and PIN on the other. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NewSingerCard(vm: PadViewModel, done: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var emoji by remember { mutableStateOf(emojis.random()) }
-    var color by remember { mutableStateOf(colors.random()) }
+private fun SingerEditor(vm: PadViewModel, existing: Singer?, close: () -> Unit, done: () -> Unit) {
+    val state by vm.state.collectAsState()
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var emoji by remember { mutableStateOf(existing?.emoji ?: emojis.random()) }
+    var color by remember { mutableStateOf(existing?.colorHex ?: colors.filter { c -> state.singers.none { it.colorHex.equals(c, true) } }.ifEmpty { colors }.random()) }
+    val hadPin = existing?.prefs?.hasPIN == true
+    var pinOn by remember { mutableStateOf(hadPin) }
+    var pin by remember { mutableStateOf("") }
+    var other by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val c = hexColor(color)
-    val avatar = @Composable {
-        Box(Modifier.size(120.dp).clip(CircleShape).background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.55f)))), contentAlignment = Alignment.Center) { Text(emoji, fontSize = 60.sp) }
+    val taken = state.singers.any { it.id != existing?.id && it.name.trim().equals(name.trim(), ignoreCase = true) }
+    val pinOk = !pinOn || pin.length in 4..6 || (hadPin && pin.isEmpty())
+    val canSave = name.isNotBlank() && !taken && pinOk && !saving
+    val focus = remember { FocusRequester() }
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(Unit) { if (existing == null) { delay(250); runCatching { focus.requestFocus() } } }
+    BackHandler(onBack = close)
+    val c by animateColorAsState(hexColor(color), tween(400), label = "color")
+    val bounce = remember { Animatable(1f) }
+    LaunchedEffect(emoji) { bounce.snapTo(0.7f); bounce.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium)) }
+    fun save() {
+        saving = true; error = null
+        vm.saveSinger(existing, name.trim(), emoji, color, when { !pinOn && hadPin -> ""; pinOn && pin.isNotEmpty() -> pin; else -> null }) { e ->
+            saving = false
+            if (e == null) done() else error = e
+        }
     }
-    val fields = @Composable { m: Modifier ->
-        Column(m, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(name, { name = it; error = null }, Modifier.fillMaxWidth(), label = { Text(tr("Name")) }, singleLine = true, isError = error != null, supportingText = error?.let { { Text(it) } })
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(emojis) { e ->
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(if (e == emoji) c.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.06f)).clickable { emoji = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 22.sp) }
+    val preview = @Composable { m: Modifier, big: Boolean ->
+        Column(
+            m.clip(RoundedCornerShape(36.dp)).background(Brush.linearGradient(listOf(c.copy(alpha = 0.55f), c.copy(alpha = 0.12f)))).border(1.dp, c.copy(alpha = 0.6f), RoundedCornerShape(36.dp)).padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Box(Modifier.size(if (big) 180.dp else 110.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }.clip(CircleShape).background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.6f)))), contentAlignment = Alignment.Center) {
+                Text(emoji, fontSize = if (big) 92.sp else 56.sp)
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(name.ifBlank { tr("Your name") }, fontSize = if (big) 38.sp else 28.sp, fontWeight = FontWeight.Black, color = if (name.isBlank()) Ember.text.copy(alpha = 0.4f) else Ember.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tr(if (existing == null) "New singer" else "Editing"), color = Ember.text.copy(alpha = 0.7f))
+            if (pinOn) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp)); Text(" " + tr("Protected by a PIN"), style = MaterialTheme.typography.labelMedium) }
+        }
+    }
+    val form = @Composable { m: Modifier ->
+        Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            OutlinedTextField(
+                name, { name = it.take(24); error = null }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(tr("Name")) }, singleLine = true,
+                isError = taken || error != null, supportingText = { Text(when { taken -> tr("Someone already has this name"); error != null -> error!!; else -> "" }) },
+                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { fm.clearFocus() }), shape = RoundedCornerShape(18.dp),
+            )
+            Label(tr("Emoji"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                emojis.forEach { e ->
+                    val on = e == emoji
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(if (on) c.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f))
+                        .border(if (on) 2.dp else 0.dp, if (on) c else Color.Transparent, RoundedCornerShape(16.dp)).clickable { emoji = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 26.sp) }
+                }
+                OutlinedTextField(other, { v -> other = v; graphemes(v).lastOrNull()?.let { emoji = it } }, Modifier.width(150.dp).height(52.dp), placeholder = { Text(tr("Other"), style = MaterialTheme.typography.bodySmall) }, singleLine = true, shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.titleMedium)
+            }
+            Label(tr("Colour"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                colors.forEach { h ->
+                    val on = h.equals(color, true)
+                    val used = state.singers.any { it.id != existing?.id && it.colorHex.equals(h, true) }
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(hexColor(h)).border(if (on) 3.dp else 0.dp, Color.White, CircleShape).clickable { color = h }, contentAlignment = Alignment.Center) {
+                        if (on) Icon(Icons.Rounded.Check, null, tint = Color(0xFF1A120E))
+                        else if (used) Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF1A120E).copy(alpha = 0.5f)))
+                    }
                 }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                items(colors) { h ->
-                    val on = h == color
-                    Box(Modifier.size(if (on) 36.dp else 30.dp).clip(CircleShape).background(hexColor(h)).then(if (on) Modifier.border(3.dp, Color.White, CircleShape) else Modifier).clickable { color = h })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("PIN"), fontWeight = FontWeight.Bold)
+                    Text(tr("Only this person can pick this profile."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.65f))
                 }
+                Switch(pinOn, { pinOn = it; if (!it) pin = "" })
+            }
+            AnimatedVisibility(pinOn) {
+                OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(6) }, Modifier.width(220.dp), label = { Text(tr(if (hadPin) "New PIN (optional)" else "4 to 6 digits")) }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), shape = RoundedCornerShape(18.dp))
             }
         }
     }
-    val create = @Composable {
-        Button({ vm.createSinger(name.trim(), emoji, color) { e -> if (e == null) done() else error = e } }, Modifier.height(56.dp), enabled = name.isNotBlank()) {
-            Icon(Icons.Rounded.Check, null); Spacer(Modifier.width(6.dp)); Text(tr("That's me"))
+    val buttons = @Composable {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(close, Modifier.height(56.dp)) { Text(tr("Cancel")) }
+            Button(::save, Modifier.height(56.dp), enabled = canSave, colors = ButtonDefaults.buttonColors(containerColor = c, contentColor = Color(0xFF1A120E))) {
+                if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1A120E)) else Icon(Icons.Rounded.Check, null)
+                Spacer(Modifier.width(8.dp)); Text(tr(if (existing == null) "That's me" else "Save"), fontWeight = FontWeight.Bold)
+            }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.07f)).padding(20.dp)) {
-        if (maxWidth < 600.dp) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { avatar(); fields(Modifier.fillMaxWidth()); create() }
-        else Row(verticalAlignment = Alignment.CenterVertically) { avatar(); Spacer(Modifier.width(24.dp)); fields(Modifier.weight(1f)); Spacer(Modifier.width(20.dp)); create() }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
+        if (maxWidth >= 760.dp) Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            preview(Modifier.weight(0.42f).fillMaxHeight(), true)
+            Column(Modifier.weight(0.58f).fillMaxHeight()) {
+                Text(tr(if (existing == null) "New singer" else "Edit singer"), fontSize = 32.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 12.dp))
+                form(Modifier.weight(1f))
+                Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.CenterEnd) { buttons() }
+            }
+        } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            preview(Modifier.fillMaxWidth(), false)
+            form(Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { buttons() }
+        }
     }
+}
+
+@Composable
+private fun Label(t: String) = Text(t, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Ember.accentSoft)
+
+private fun graphemes(s: String): List<String> {
+    val it = java.text.BreakIterator.getCharacterInstance()
+    it.setText(s)
+    val out = mutableListOf<String>()
+    var start = it.first()
+    var end = it.next()
+    while (end != java.text.BreakIterator.DONE) { out += s.substring(start, end); start = end; end = it.next() }
+    return out.filter { g -> g.codePoints().anyMatch { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || it > 0x2000 } }
 }

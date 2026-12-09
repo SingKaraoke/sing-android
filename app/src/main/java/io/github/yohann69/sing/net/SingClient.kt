@@ -129,6 +129,7 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
     suspend fun smartKey(song: Long, singer: Long): SmartKey = get("/v1/songs/$song/smartkey", "singer" to singer)
     suspend fun singerStats(id: Long): SingerStats = get("/v1/stats/singers/$id")
     suspend fun updateSingerPrefs(id: Long, p: SingerPrefs) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Put, "/v1/singers/$id/prefs", json.encodeToString(SingerPrefs.serializer(), p)) }
+    suspend fun updateSingerProfile(s: Singer) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Put, "/v1/singers/${s.id}/profile", json.encodeToString(Singer.serializer(), s)) }
     suspend fun setSingerPIN(id: Long, pin: String?) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Post, "/v1/singers/$id/pin", if (pin == null) "{}" else "{\"pin\":\"${pin.filter(Char::isDigit)}\"}") }
     suspend fun unlockSinger(id: Long, pin: String) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Post, "/v1/singers/$id/unlock", "{\"pin\":\"${pin.filter(Char::isDigit)}\"}") }
     suspend fun wishes(singer: Long): List<SongSummary> = get("/v1/singers/$singer/wishes")
