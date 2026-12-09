@@ -80,7 +80,7 @@ fun StatsScreen(vm: PadViewModel) {
             }
             if (period == "tonight") live.leaderboard?.takeIf { it.isNotEmpty() }?.let { b -> full { Podium(b, period) } }
             if (period == "tonight") (live.recap ?: recap)?.let { r -> full { RecapCard(r) } }
-            if (d == null) full { Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            if (d == null) full { Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { if (vm.connected.collectAsState().value) CircularProgressIndicator() else Text(tr("Reconnecting…"), color = Ember.text.copy(alpha = 0.6f)) } }
             else {
                 item { SingerCards(d.topSingers, period) }
                 item { SongBars(vm, d.topSongs, period) }
