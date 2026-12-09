@@ -71,7 +71,9 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
     var ownerToken: String? = null
     private val json = SingProtocol.json
     private val http = HttpClient(OkHttp) {
-        install(WebSockets)
+        // OkHttp runs the socket itself, so its own ping is what notices a Mac that went away.
+        engine { config { pingInterval(10, java.util.concurrent.TimeUnit.SECONDS) } }
+        install(WebSockets) { pingIntervalMillis = 10_000 }
         install(HttpTimeout) { requestTimeoutMillis = 10_000; connectTimeoutMillis = 5_000 }
     }
 
