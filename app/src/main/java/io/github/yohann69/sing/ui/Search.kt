@@ -94,39 +94,39 @@ fun SearchPage(vm: PadViewModel) {
     val idle = q.isBlank() && !filtering && hum == null
     Box(Modifier.fillMaxSize()) {
         BlobBackground(null)
-        LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            full {
-                Column(Modifier.padding(top = 12.dp)) {
-                    AnimatedVisibility(idle) {
-                        Text(state.singers.firstOrNull { it.id == me }?.let { "${tr("What do we sing,")} ${it.name}?" } ?: tr("What do we sing?"), fontSize = 34.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 12.dp))
-                    }
-                    OutlinedTextField(
-                        q, { q = it; hum = null }, Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                        textStyle = MaterialTheme.typography.titleLarge,
-                        leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(28.dp)) },
-                        trailingIcon = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                if (q.isNotEmpty()) IconButton({ q = "" }) { Icon(Icons.Rounded.Close, tr("Clear search")) }
-                                else HumButton(vm) { hum = it }
-                            }
-                        },
-                        placeholder = { Text(tr(when (mode) { SearchMode.Songs -> "Any song or artist, or hum it"; SearchMode.Lyrics -> "A few words you remember"; SearchMode.Ask -> "Ask: upbeat 80s duets…" }), style = MaterialTheme.typography.titleLarge) },
-                        singleLine = true, shape = RoundedCornerShape(32.dp),
-                        colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White.copy(alpha = 0.06f), focusedContainerColor = Color.White.copy(alpha = 0.09f), unfocusedBorderColor = Color.Transparent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    )
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SearchMode.entries.forEach { m -> FilterChip(mode == m, { mode = m }, { Text(tr(m.label)) }) }
-                        VerticalDivider(Modifier.height(32.dp).align(Alignment.CenterVertically))
-                        FilterChip(favorites, { favorites = !favorites }, { Text(tr("Favorites")) }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(16.dp)) })
-                        FilterChip(ready, { ready = !ready }, { Text(tr("Ready now")) })
-                        FilterChip(duet, { duet = !duet }, { Text(tr("Duets")) })
-                        listOf(1970, 1980, 1990, 2000, 2010, 2020).forEach { d -> FilterChip(decade == d, { decade = if (decade == d) null else d }, { Text("%02d".format(d % 100) + "s") }) }
-                    }
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+                AnimatedVisibility(idle) {
+                    Text(state.singers.firstOrNull { it.id == me }?.let { "${tr("What do we sing,")} ${it.name}?" } ?: tr("What do we sing?"), fontSize = 34.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 12.dp))
+                }
+                OutlinedTextField(
+                    q, { q = it; hum = null }, Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                    textStyle = MaterialTheme.typography.titleLarge,
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(28.dp)) },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            if (q.isNotEmpty()) IconButton({ q = "" }) { Icon(Icons.Rounded.Close, tr("Clear search")) }
+                            else HumButton(vm) { hum = it }
+                        }
+                    },
+                    placeholder = { Text(tr(when (mode) { SearchMode.Songs -> "Any song or artist, or hum it"; SearchMode.Lyrics -> "A few words you remember"; SearchMode.Ask -> "Ask: upbeat 80s duets…" }), style = MaterialTheme.typography.titleLarge) },
+                    singleLine = true, shape = RoundedCornerShape(32.dp),
+                    colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White.copy(alpha = 0.06f), focusedContainerColor = Color.White.copy(alpha = 0.09f), unfocusedBorderColor = Color.Transparent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SearchMode.entries.forEach { m -> FilterChip(mode == m, { mode = m }, { Text(tr(m.label)) }) }
+                    VerticalDivider(Modifier.height(32.dp).align(Alignment.CenterVertically))
+                    FilterChip(favorites, { favorites = !favorites }, { Text(tr("Favorites")) }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(16.dp)) })
+                    FilterChip(ready, { ready = !ready }, { Text(tr("Ready now")) })
+                    FilterChip(duet, { duet = !duet }, { Text(tr("Duets")) })
+                    listOf(1970, 1980, 1990, 2000, 2010, 2020).forEach { d -> FilterChip(decade == d, { decade = if (decade == d) null else d }, { Text("%02d".format(d % 100) + "s") }) }
                 }
             }
+
+                LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val h = hum
             if (h != null && q.isBlank()) {
                 full { Section(tr("Sounds like")) }
@@ -154,6 +154,7 @@ fun SearchPage(vm: PadViewModel) {
                     items(result.catalog, key = { "c${it.title}${it.artist}" }) { t -> CatalogCard(t) { track = t } }
                 }
                 if (result.songs.isEmpty() && result.catalog.isEmpty() && !loading) full { Text("${tr("Nothing found for")} “$q”", color = Ember.text.copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 16.dp)) }
+            }
             }
         }
     }
@@ -189,7 +190,7 @@ fun SongCard(vm: PadViewModel, s: SongSummary, detail: String, modifier: Modifie
             val status = when (s.readiness) { Readiness.ready -> null; Readiness.processing -> "${((state.preparing(s.id) ?: 0.0) * 100).toInt()}%"; else -> tr("Not ready") }
             Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 status?.let { Badge(it) }
-                if (s.isDuet) Badge("👥")
+                if (s.isDuet) Badge(tr("Duet"))
                 if (ratings[s.id]?.favorite == true) Badge("♥")
             }
             FilledIconButton(
