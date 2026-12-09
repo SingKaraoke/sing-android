@@ -258,6 +258,7 @@ private fun LazyListScope.scoreSection(vm: PadViewModel) {
     tvToggle(vm, "Score reveal", { it.showScoreReveal }) { copy(showScoreReveal = it) }
     tvToggle(vm, "Score details", { it.showScoreDetails }) { copy(showScoreDetails = it) }
     tvToggle(vm, "Confetti", { it.showConfetti }) { copy(showConfetti = it) }
+    tvToggle(vm, "Immersive score show on the TV and tablets", { it.immersiveReveal }) { copy(immersiveReveal = it) }
     tvToggle(vm, "Tonight's leaderboard between songs", { it.showLeaderboard }) { copy(showLeaderboard = it) }
     tvToggle(vm, "Applause meter", { it.showApplause }) { copy(showApplause = it) }
     tvToggle(vm, "Just for fun: no numbers at all", { it.justForFun }) { copy(justForFun = it) }

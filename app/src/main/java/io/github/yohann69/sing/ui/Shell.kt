@@ -137,4 +137,5 @@ fun Main(vm: PadViewModel) {
     panel?.let { LivePanel(vm, it) { panel = null } }
     if (picking) SingerPicker(vm) { picking = false }
     if (adding) SingerPicker(vm, create = true) { adding = false }
+    ScoreShowOverlay(vm)
 }

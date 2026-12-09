@@ -131,6 +131,7 @@ data class TVDisplaySettings(
     val showScoreReveal: Boolean = true,
     val showScoreDetails: Boolean = true,
     val showConfetti: Boolean = true,
+    val immersiveReveal: Boolean = true,
     val showLeaderboard: Boolean = true,
     val showRomanization: Boolean = true,
     val showApplause: Boolean = true,
@@ -321,6 +322,8 @@ data class PerformanceResult(
     val perSinger: List<RankedName>? = null,
     val applause: Int? = null,
     val details: List<SingerScore>? = null,
+    /** When the song ended, in milliseconds on the Mac's clock: the score show is timed from it. */
+    val endedAt: Double = 0.0,
 )
 
 @Serializable
