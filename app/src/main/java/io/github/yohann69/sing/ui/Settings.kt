@@ -40,8 +40,8 @@ private enum class SettingsPage(val title: String, val detail: String, val icon:
 
 /** Settings grouped by topic; live tweaks stay in the stage's swipe-up panel. On a wide screen the topics stay on the left. */
 @Composable
-fun SettingsScreen(vm: PadViewModel, openPanel: (LiveTab) -> Unit) {
-    var page by remember { mutableStateOf<SettingsPage?>(null) }
+fun SettingsScreen(vm: PadViewModel, quizFirst: Boolean = false, openPanel: (LiveTab) -> Unit) {
+    var page by remember { mutableStateOf<SettingsPage?>(if (quizFirst) SettingsPage.Quiz else null) }
     BoxWithConstraints(Modifier.fillMaxSize().background(Ember.background)) {
         if (maxWidth >= 800.dp) {
             val shown = page ?: SettingsPage.Me

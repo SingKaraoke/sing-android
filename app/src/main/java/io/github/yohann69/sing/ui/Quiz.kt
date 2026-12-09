@@ -32,6 +32,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -151,6 +152,21 @@ fun QuizWordmark(size: Int) {
     }, fontSize = size.sp, fontWeight = FontWeight.Black, color = Color.White)
 }
 
+fun themeIcon(symbol: String): ImageVector = when {
+    "globe" in symbol -> Icons.Rounded.Public
+    "flame" in symbol -> Icons.Rounded.LocalFireDepartment
+    "heart" in symbol -> Icons.Rounded.Favorite
+    "calendar" in symbol || "clock" in symbol -> Icons.Rounded.CalendarMonth
+    "person" in symbol -> Icons.Rounded.Person
+    "guitar" in symbol || "music" in symbol -> Icons.Rounded.MusicNote
+    "sparkles" in symbol || "star" in symbol -> Icons.Rounded.Star
+    "dance" in symbol -> Icons.Rounded.Nightlife
+    "moon" in symbol -> Icons.Rounded.DarkMode
+    "palette" in symbol -> Icons.Rounded.Palette
+    "shuffle" in symbol -> Icons.Rounded.Shuffle
+    else -> Icons.Rounded.AutoAwesome
+}
+
 // MARK: Mode
 
 @Composable
@@ -176,6 +192,7 @@ fun ModeChip(vm: PadViewModel) {
 /** Shown on every device until someone picks a mode. */
 @Composable
 fun ModePickerScreen(vm: PadViewModel) {
+    val connected by vm.connected.collectAsState()
     Box(Modifier.fillMaxSize()) {
         QuizBackdrop()
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -184,7 +201,8 @@ fun ModePickerScreen(vm: PadViewModel) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 AppMode.entries.forEach { m ->
                     Column(Modifier.width(300.dp).clip(RoundedCornerShape(32.dp)).background(QuizLook.glass).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(32.dp))
-                        .clickable(enabled = vm.canControlLive) { vm.setMode(m) }.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        .alpha(if (connected) 1f else 0.45f)
+                        .clickable(enabled = vm.canControlLive && connected) { vm.setMode(m) }.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(m.icon, null, Modifier.size(56.dp), tint = if (m == AppMode.quiz) QuizLook.gold else Color.White)
                         Spacer(Modifier.height(12.dp))
                         if (m == AppMode.quiz) QuizWordmark(36) else Text(m.title, fontSize = 36.sp, fontWeight = FontWeight.Black, color = Color.White)
@@ -195,8 +213,18 @@ fun ModePickerScreen(vm: PadViewModel) {
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Text(if (vm.canControlLive) "Le premier choix s'applique à tous les écrans." else "L'hôte choisit le mode.", color = Color.White.copy(alpha = 0.7f))
+            if (!connected) ReconnectingPill()
+            else Text(if (vm.canControlLive) "Le premier choix s'applique à tous les écrans." else "L'hôte choisit le mode.", color = Color.White.copy(alpha = 0.7f))
         }
+    }
+}
+
+@Composable
+private fun ReconnectingPill(modifier: Modifier = Modifier) {
+    Row(modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f)).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Rounded.WifiOff, null, Modifier.size(18.dp), tint = Color.White)
+        Text("Reconnexion au Mac…", color = Color.White, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -209,11 +237,22 @@ fun QuizMain(vm: PadViewModel) {
     val connected by vm.connected.collectAsState()
     val me by vm.singerId.collectAsState()
     var picking by rememberSaveable { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
     var homeAfter by rememberSaveable { mutableStateOf<String?>(null) }
     val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val q = state.quiz?.takeIf { !it.suspended && it.phase != QuizPhase.suspended }
     val answering = q?.let { vm.answering(it) }
-    LaunchedEffect(q?.gameID, answering) { if (q != null && answering != null) vm.quizMicOn(q, answering) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val askMic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        val now = vm.state.value.quiz
+        val id = now?.let { vm.answering(it) }
+        if (ok && now != null && id != null) vm.quizMicOn(now, id)
+    }
+    LaunchedEffect(q?.gameID, answering) {
+        if (q == null || answering == null || q.recognition?.typingOnly == true || q.player(answering)?.micSourceID != null) return@LaunchedEffect
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.quizMicOn(q, answering)
+        else askMic.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
 
     Box(Modifier.fillMaxSize()) {
         QuizBackdrop(beams = state.settings.quiz.spotlights)
@@ -223,7 +262,8 @@ fun QuizMain(vm: PadViewModel) {
                 Spacer(Modifier.weight(1f))
                 QuizWordmark(22)
                 Spacer(Modifier.weight(1f))
-                if (!connected) Icon(Icons.Rounded.WifiOff, "Reconnexion…", Modifier.padding(end = 8.dp), tint = MaterialTheme.colorScheme.error)
+                if (!connected) ReconnectingPill(Modifier.padding(end = 8.dp))
+                IconButton({ settings = true }) { Icon(Icons.Rounded.Settings, "Réglages", tint = Color.White) }
                 val singer = state.singers.firstOrNull { it.id == me }
                 Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.07f)).clickable { picking = true }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (singer != null) { SingerDot(singer, 14); Spacer(Modifier.width(6.dp)); Text(singer.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, color = Color.White) }
@@ -243,6 +283,16 @@ fun QuizMain(vm: PadViewModel) {
         }
     }
     if (picking) SingerPicker(vm) { picking = false }
+    if (settings) {
+        BackHandler { settings = false }
+        Column(Modifier.fillMaxSize().background(Ember.background).safeDrawingPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                IconButton({ settings = false }) { Icon(Icons.Rounded.Close, "Fermer") }
+                Text("Réglages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            Box(Modifier.weight(1f)) { SettingsScreen(vm, quizFirst = true) { } }
+        }
+    }
 }
 
 @Composable
@@ -283,6 +333,7 @@ private fun QuizHome(vm: PadViewModel, wide: Boolean) {
     var results by remember { mutableStateOf(emptyList<SongSummary>()) }
     var stats by remember { mutableStateOf<QuizStats?>(null) }
     LaunchedEffect(Unit) { stats = vm.quizStats() }
+    LaunchedEffect(me) { if (picked.isEmpty() && me != null) picked = listOf(me!!) }
     LaunchedEffect(query) {
         if (query.isBlank()) { results = emptyList(); return@LaunchedEffect }
         delay(250)
@@ -327,9 +378,13 @@ private fun QuizHome(vm: PadViewModel, wide: Boolean) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.singers.filter { it.isGuest != true || it.id == me }.forEach { s ->
                     val on = s.id in picked
-                    FilterChip(on, {
-                        picked = if (on) picked - s.id else (picked + s.id).takeLast(maxPlayers)
-                    }, { Text(listOfNotNull(s.emoji, s.name).joinToString(" ")) }, leadingIcon = { SingerDot(s, 10) })
+                    Row(Modifier.height(56.dp).clip(RoundedCornerShape(50)).background(if (on) hexColor(s.colorHex).copy(alpha = 0.35f) else QuizLook.glass)
+                        .border(2.dp, if (on) hexColor(s.colorHex) else Color.White.copy(alpha = 0.15f), RoundedCornerShape(50))
+                        .clickable { picked = if (on) picked - s.id else (picked + s.id).takeLast(maxPlayers) }.padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (on) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = Color.White) else SingerDot(s, 14)
+                        Text("  " + listOfNotNull(s.emoji, s.name).joinToString(" "), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    }
                 }
             }
             if (format == QuizFormat.duel || format == QuizFormat.ensemble)
@@ -366,6 +421,8 @@ private fun QuizHome(vm: PadViewModel, wide: Boolean) {
             Button(::start, Modifier.fillMaxWidth().height(60.dp), enabled = canStart, colors = ButtonDefaults.buttonColors(QuizLook.gold, Color.Black)) {
                 Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Commencer", fontSize = 20.sp, fontWeight = FontWeight.Black)
             }
+            if (vm.canControlLive && !canStart) Text(if (format == QuizFormat.duel) "Choisissez deux joueurs pour le duel." else "Choisissez au moins un joueur à gauche.",
+                color = QuizLook.gold, style = MaterialTheme.typography.bodyMedium)
             if (!vm.canControlLive) Text("Seul un hôte peut lancer une partie.", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
             stats?.takeIf { it.games > 0 }?.let { s ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(QuizLook.glass).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -443,7 +500,7 @@ private fun ThemeChoice(vm: PadViewModel, q: QuizState, mine: Boolean) {
                     .border(2.dp, if (chosen) QuizLook.gold else Color.White.copy(alpha = 0.1f), RoundedCornerShape(32.dp))
                     .clickable(enabled = mine && q.chosenThemeID == null) { vm.quiz(ClientMessage.quizChooseTheme(t.id)) }.padding(28.dp).heightIn(min = 180.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(44.dp), tint = QuizLook.gold)
+                    Icon(themeIcon(t.symbol), null, Modifier.size(44.dp), tint = QuizLook.gold)
                     Spacer(Modifier.height(10.dp))
                     Text(t.name, fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.White, textAlign = TextAlign.Center)
                 }
@@ -537,8 +594,8 @@ private fun Scoreboard(q: QuizState) {
 
 /** The glass capsules of the missing words; on the player's device a tap edits one. */
 @Composable
-private fun Slots(q: QuizState, blank: QuizBlank, playerID: String?, editable: Boolean, edit: (Int) -> Unit) {
-    val words = playerID?.let { q.guesses[it]?.words }.orEmpty()
+private fun Slots(q: QuizState, blank: QuizBlank, playerID: String?, editable: Boolean, big: Float = 1f, editing: Int? = null, own: List<String>? = null, edit: (Int) -> Unit) {
+    val words = own ?: playerID?.let { q.guesses[it]?.words }.orEmpty()
     val verdicts = playerID?.let { q.verdicts?.get(it) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(blank.wordCount) { i ->
@@ -549,14 +606,14 @@ private fun Slots(q: QuizState, blank: QuizBlank, playerID: String?, editable: B
             val flip by animateFloatAsState(if (flipped) 180f else 0f, tween(450), label = "flip")
             val letters = blank.letterCounts.getOrNull(i) ?: 4
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.width((maxOf(letters, 3) * 15 + 34).dp).height(52.dp).graphicsLayer { rotationX = if (flip > 90f) flip - 180f else flip; cameraDistance = 12f * density }
+                Box(Modifier.width((maxOf(letters, 3) * 15 * big + 34).dp).height((52 * big).dp).graphicsLayer { rotationX = if (flip > 90f) flip - 180f else flip; cameraDistance = 12f * density }
                     .clip(RoundedCornerShape(50)).background(if (flip > 90f) (if (right) QuizLook.right else QuizLook.wrong) else QuizLook.glass)
-                    .border(2.dp, when { flip > 90f -> if (right) QuizLook.right else QuizLook.wrong; q.guesses[playerID]?.locked == true || hint?.kind == "word" -> QuizLook.gold; else -> Color.White.copy(alpha = 0.3f) }, RoundedCornerShape(50))
+                    .border(if (editing == i) 4.dp else 2.dp, when { flip > 90f -> if (right) QuizLook.right else QuizLook.wrong; editing == i -> QuizLook.gold; q.guesses[playerID]?.locked == true || hint?.kind == "word" -> QuizLook.gold; else -> Color.White.copy(alpha = 0.3f) }, RoundedCornerShape(50))
                     .clickable(enabled = editable && hint?.kind != "word") { edit(i) },
                     contentAlignment = Alignment.Center) {
                     val shown = word.ifEmpty { if (hint?.kind == "initial") "${hint.text}…" else "" }
                     Text(shown, color = if (flip > 90f) Color.Black else if (hint?.kind == "word") QuizLook.right else Color.White.copy(alpha = if (word.isEmpty()) 0.5f else 1f),
-                        fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+                        fontSize = (22 * big).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
                 }
                 if (flipped && !right) q.expectedWords?.getOrNull(i)?.let { Text(it, color = QuizLook.gold, fontWeight = FontWeight.Black) }
                 else if (verdicts == null) Text(blank.masks.getOrNull(i)?.replace('_', '•').orEmpty(), color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.labelSmall)
@@ -570,6 +627,8 @@ private fun AnswerPane(vm: PadViewModel, q: QuizState, playerID: String) {
     val transcripts by vm.quizTranscripts.collectAsState()
     val micOn by vm.phoneMicOn.collectAsState()
     val g = q.guesses[playerID]
+    // In the party game the shared state hides every answer; this tablet gets its own player's words privately.
+    val mine = if (q.format == QuizFormat.ensemble && q.verdicts == null) transcripts[playerID]?.words else g?.words
     val open = q.phase.isAnswering && g?.locked != true
     var editing by remember { mutableStateOf<Int?>(null) }
     var text by remember { mutableStateOf("") }
@@ -578,20 +637,22 @@ private fun AnswerPane(vm: PadViewModel, q: QuizState, playerID: String) {
     LaunchedEffect(open) { if (!open) editing = null }
     fun commit(i: Int, advance: Boolean = true) {
         vm.quiz(ClientMessage.quizEditWord(i, text.trim(), playerID))
-        if (advance && i + 1 < blank.wordCount) { editing = i + 1; text = g?.words?.getOrNull(i + 1).orEmpty() } else editing = null
+        if (advance && i + 1 < blank.wordCount) { editing = i + 1; text = mine?.getOrNull(i + 1).orEmpty() } else editing = null
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
-        q.lines?.lastOrNull()?.let { Text(it.text, color = Color.White.copy(alpha = 0.6f), fontSize = 22.sp, textAlign = TextAlign.Center) }
-        Slots(q, blank, playerID, editable = open) { i ->
+        q.lines?.lastOrNull()?.let { Text(it.text, color = Color.White.copy(alpha = 0.75f), fontSize = 28.sp, textAlign = TextAlign.Center) }
+        Slots(q, blank, playerID, editable = open, big = if (blank.wordCount <= 6) 1.35f else 1.1f, editing = editing, own = mine) { i ->
             editing?.let { if (it != i) commit(it, advance = false) }
-            editing = i; text = g?.words?.getOrNull(i).orEmpty()
+            editing = i; text = mine?.getOrNull(i).orEmpty()
         }
         editing?.let { i ->
+            Text("Mot ${i + 1} sur ${blank.wordCount}", color = QuizLook.gold, fontWeight = FontWeight.Bold)
             BasicTextField(text, { text = it }, Modifier.focusRequester(focus).widthIn(min = 220.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f)).padding(horizontal = 20.dp, vertical = 12.dp),
                 textStyle = TextStyle(color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center), singleLine = true, cursorBrush = SolidColor(QuizLook.gold),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next), keyboardActions = KeyboardActions(onNext = { commit(i) }))
             LaunchedEffect(i) { focus.requestFocus() }
         }
+        if (open && editing == null) Text("Un mot mal compris ? Touchez sa case pour le corriger, puis « Je valide ».", color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center)
         when {
             q.verdicts == null && (g?.locked == true || q.phase == QuizPhase.locked) -> Text("🔒 Réponse validée", color = QuizLook.gold, fontWeight = FontWeight.Black, fontSize = 20.sp)
             open -> GlassRow {
@@ -603,7 +664,8 @@ private fun AnswerPane(vm: PadViewModel, q: QuizState, playerID: String) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth(level.coerceIn(0.03f, 1f)).background(Brush.horizontalGradient(listOf(QuizLook.right, QuizLook.gold))))
                     }
                     Text(if (q.listening[playerID] == true) "  J'écoute…" else "  Chantez la suite !", color = Color.White, fontWeight = FontWeight.Bold)
-                    transcripts[playerID]?.words?.takeIf { it.isNotEmpty() }?.let { Text("  « ${it.joinToString(" ")} »", color = Color.White.copy(alpha = 0.75f), fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    if (!micOn) Text("  (micro coupé : touchez une case pour écrire)", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
+                    transcripts[playerID]?.words?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.let { Text("  « ${it.joinToString(" ")} »", color = Color.White.copy(alpha = 0.75f), fontStyle = FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }
@@ -786,15 +848,22 @@ private fun QuizPostGame(vm: PadViewModel, q: QuizState, wide: Boolean, newGame:
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(newGame, colors = ButtonDefaults.buttonColors(QuizLook.gold, Color.Black)) { Text("Nouvelle partie", fontWeight = FontWeight.Black) }
-                if (q.challengeAvailable == true && vm.canControlLive) OutlinedButton({ vm.quiz(ClientMessage.quizControl(QuizCommand.next)) }) { Text("Défier le tenant du titre") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(newGame, Modifier.height(60.dp), colors = ButtonDefaults.buttonColors(QuizLook.gold, Color.Black)) {
+                    Icon(Icons.Rounded.Replay, null); Text("  Nouvelle partie", fontWeight = FontWeight.Black, fontSize = 18.sp)
+                }
+                if (q.challengeAvailable == true && vm.canControlLive) OutlinedButton({ vm.quiz(ClientMessage.quizControl(QuizCommand.next)) }, Modifier.height(60.dp)) {
+                    Icon(Icons.Rounded.EmojiEvents, null); Text("  Défier le tenant du titre", fontSize = 18.sp)
+                }
+                if (vm.canControlLive) OutlinedButton({ vm.setMode(AppMode.karaoke) }, Modifier.height(60.dp)) {
+                    Icon(Icons.Rounded.Mic, null); Text("  Revenir au karaoké", fontSize = 18.sp)
+                }
             }
         }
     }
     val right: @Composable () -> Unit = {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("En chiffres", color = Color.White, fontWeight = FontWeight.Bold)
+            Text("Toutes vos parties", color = Color.White, fontWeight = FontWeight.Bold)
             val s = stats
             if (s == null) CircularProgressIndicator(color = QuizLook.gold) else {
                 val tiles = buildList {
