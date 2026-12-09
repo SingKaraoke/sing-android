@@ -378,6 +378,12 @@ data class PairResponse(val token: String, val padID: String, val role: PadRole,
 data class SearchResponse(val songs: List<SongSummary>, val total: Int, val catalog: List<CatalogTrack> = emptyList())
 
 @Serializable
+data class Shelf(val kind: String, val songs: List<SongSummary> = emptyList())
+
+@Serializable
+data class BrowseResponse(val shelves: List<Shelf> = emptyList(), val genres: List<RankedName> = emptyList(), val decades: List<RankedName> = emptyList())
+
+@Serializable
 data class Suggestion(val song: SongSummary, val reason: String)
 
 @Serializable
@@ -401,7 +407,11 @@ data class StatsResponse(
     val genres: List<RankedName>? = null,
     val duetPairs: List<RankedName>? = null,
     val scoreTrend: List<RankedName>? = null,
+    val history: List<PlayedSong>? = null,
 )
+
+@Serializable
+data class PlayedSong(val song: SongSummary, val singers: List<Singer> = emptyList(), val startedAt: Double, val score: Int? = null, val recordingID: Long? = null)
 
 @Serializable
 data class ErrorBody(val code: String, val message: String)
@@ -522,6 +532,7 @@ object ClientMessage {
     fun updateSettings(s: SingSettings) = msg("updateSettings", enc(s))
     fun request(track: CatalogTrack, singerIDs: List<Long>) =
         msg("request", buildJsonObject { put("track", enc(track)); put("singerIDs", enc(singerIDs)) })
+    fun dismissRequest(id: String) = msg("dismissRequest", buildJsonObject { put("entryID", id) })
     fun setKey(semitones: Int) = msg("setKey", buildJsonObject { put("semitones", semitones) })
     fun setTempo(v: Double) = msg("setTempo", buildJsonObject { put("value", v) })
     fun setLyricOffset(ms: Int) = msg("setLyricOffset", buildJsonObject { put("ms", ms) })

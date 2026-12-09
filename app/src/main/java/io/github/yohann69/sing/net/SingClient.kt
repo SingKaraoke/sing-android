@@ -104,8 +104,11 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
 
     @Serializable private data class NewSinger(val name: String, val emoji: String?, val colorHex: String? = null)
 
-    suspend fun search(q: String, readyOnly: Boolean = false, duetOnly: Boolean = false, favoritesOf: Long? = null, decade: Int? = null): SearchResponse =
-        get("/v1/songs", "q" to q, "ready" to if (readyOnly) "1" else null, "duet" to if (duetOnly) "1" else null, "favorites" to favoritesOf, "decade" to decade)
+    suspend fun search(q: String, readyOnly: Boolean = false, duetOnly: Boolean = false, favoritesOf: Long? = null, decade: Int? = null, genre: String? = null, sort: String? = null): SearchResponse =
+        get("/v1/songs", "q" to q, "ready" to if (readyOnly) "1" else null, "duet" to if (duetOnly) "1" else null, "favorites" to favoritesOf, "decade" to decade, "genre" to genre, "sort" to sort)
+
+    suspend fun browse(singer: Long?, shelf: String? = null, limit: Int = 20): io.github.yohann69.sing.protocol.BrowseResponse =
+        get("/v1/browse", "singer" to singer, "shelf" to shelf, "limit" to limit)
 
     suspend fun humSearch(audio: ByteArray): List<SongSummary> {
         val r = http.post(endpoint.base + "/v1/hum") {
