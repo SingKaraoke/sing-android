@@ -34,6 +34,7 @@ private enum class SettingsPage(val title: String, val detail: String, val icon:
     Score("Pitch and score", "Pitch guide, live score, results", Icons.Rounded.EmojiEvents, true),
     Party("Playback and queue", "Countdown, auto play, rotation, recording", Icons.Rounded.QueueMusic, true),
     Theme("Theme and TV extras", "Colors, song info, QR code", Icons.Rounded.Palette, true),
+    Quiz("La Suite !", "Quiz des paroles : niveaux, jokers, juge, spectacle", Icons.Rounded.Quiz, true),
     Owner("Owner area", "Storage, devices, processing, privacy", Icons.Rounded.Lock, true),
 }
 
@@ -78,6 +79,7 @@ private fun SettingsPageContent(vm: PadViewModel, p: SettingsPage, openPanel: (L
             SettingsPage.Score -> scoreSection(vm)
             SettingsPage.Party -> partySection(vm)
             SettingsPage.Theme -> themeSection(vm)
+            SettingsPage.Quiz -> quizSection(vm)
             SettingsPage.Owner -> {}
         }
     }
@@ -313,6 +315,57 @@ private fun LazyListScope.themeSection(vm: PadViewModel) {
     tvToggle(vm, "Join QR code when idle", { it.showJoinQR }) { copy(showJoinQR = it) }
     tvToggle(vm, "Fun facts when idle", { it.showFunStats }) { copy(showFunStats = it) }
     tvToggle(vm, "Host pairing code in a corner", { it.showHostCode }) { copy(showHostCode = it) }
+}
+
+private fun LazyListScope.quizSection(vm: PadViewModel) {
+    item {
+        val state by vm.state.collectAsState()
+        val q = state.settings.quiz
+        fun set(change: (io.github.yohann69.sing.protocol.QuizSettings) -> io.github.yohann69.sing.protocol.QuizSettings) = vm.updateSettings { it.copy(quiz = change(it.quiz)) }
+        Column {
+            if (vm.isHost) Toggle("Demander le mode à l'ouverture", state.settings.system.askModeAtLaunch) { v -> vm.updateSettings { it.copy(system = it.system.copy(askModeAtLaunch = v)) } }
+            Toggle("Passer au quiz après la chanson en cours", q.switchAfterSong) { v -> set { it.copy(switchAfterSong = v) } }
+            Header("Parties")
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(listOf(10, 20, 30) to "10 à 30", listOf(10, 20, 30, 40, 50) to "10 à 50").forEach { (lv, label) ->
+                    FilterChip(q.levels == lv, { set { it.copy(levels = lv) } }, { Text(label) })
+                }
+            }
+            Toggle("Quitte ou double à la fin", q.finale) { v -> set { it.copy(finale = v) } }
+            Toggle("Défi du tenant du titre après un Parcours", q.championChallenge) { v -> set { it.copy(championChallenge = v) } }
+            Toggle("Points partiels (mots justes)", q.partialPoints) { v -> set { it.copy(partialPoints = v) } }
+            SliderRow("Manches de Tous ensemble", q.partyRounds.toDouble(), 3.0..20.0) { v -> set { it.copy(partyRounds = v.roundToInt()) } }
+            Header("Réponses")
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                io.github.yohann69.sing.protocol.QuizStrictness.entries.forEach { st ->
+                    FilterChip(q.strictness == st, { set { it.copy(strictness = st) } }, { Text(strictnessLabel(st)) })
+                }
+            }
+            SliderRow("Temps pour répondre (s, 0 = illimité)", q.answerSeconds, 0.0..60.0) { v -> set { it.copy(answerSeconds = (v / 5).roundToInt() * 5.0) } }
+            Toggle("Valider en maintenant le bouton", q.holdToLock) { v -> set { it.copy(holdToLock = v) } }
+            Toggle("Montrer le nombre de lettres", q.showLetterCount) { v -> set { it.copy(showLetterCount = v) } }
+            Toggle("Montrer la réponse en direct sur la TV", q.showLiveGuessOnTV) { v -> set { it.copy(showLiveGuessOnTV = v) } }
+            SliderRow("Joker Deux mots", q.jokers.deuxMots.toDouble(), 0.0..5.0) { v -> set { it.copy(jokers = it.jokers.copy(deuxMots = v.roundToInt())) } }
+            SliderRow("Joker Initiales", q.jokers.initiales.toDouble(), 0.0..5.0) { v -> set { it.copy(jokers = it.jokers.copy(initiales = v.roundToInt())) } }
+            SliderRow("Joker Réécoute", q.jokers.reecoute.toDouble(), 0.0..5.0) { v -> set { it.copy(jokers = it.jokers.copy(reecoute = v.roundToInt())) } }
+            Header("Spectacle")
+            Toggle("Révélation mot par mot, avec suspense", q.revealPace == io.github.yohann69.sing.protocol.QuizRevealPace.suspense) { v ->
+                set { it.copy(revealPace = if (v) io.github.yohann69.sing.protocol.QuizRevealPace.suspense else io.github.yohann69.sing.protocol.QuizRevealPace.quick) }
+            }
+            Toggle("Arrêt façon bande magnétique", q.tapeStop) { v -> set { it.copy(tapeStop = v) } }
+            Toggle("Projecteurs sur la TV", q.spotlights) { v -> set { it.copy(spotlights = v) } }
+            SliderRow("Musique avant le blanc (s)", q.leadInSeconds, 20.0..60.0) { v -> set { it.copy(leadInSeconds = v.roundToInt().toDouble()) } }
+            SliderRow("La suite après la réponse (s)", q.playOutSeconds, 10.0..30.0) { v -> set { it.copy(playOutSeconds = v.roundToInt().toDouble()) } }
+            SliderRow("Volume des sons du quiz (%)", q.soundsVolume * 100, 0.0..100.0) { v -> set { it.copy(soundsVolume = v / 100) } }
+            SliderRow("Ne pas reprendre une chanson avant (jours)", q.avoidRepeatsDays, 0.0..90.0) { v -> set { it.copy(avoidRepeatsDays = v.roundToInt().toDouble()) } }
+        }
+    }
+}
+
+fun strictnessLabel(s: io.github.yohann69.sing.protocol.QuizStrictness) = when (s) {
+    io.github.yohann69.sing.protocol.QuizStrictness.strict -> "Stricte"
+    io.github.yohann69.sing.protocol.QuizStrictness.fair -> "Juste"
+    io.github.yohann69.sing.protocol.QuizStrictness.lenient -> "Indulgente"
 }
 
 @Composable private fun Header(t: String) = Text(t, style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp))

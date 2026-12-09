@@ -35,7 +35,13 @@ fun App(vm: PadViewModel, scan: () -> Unit) {
     val saved by vm.saved.collectAsState()
     val toast by vm.toast.collectAsState()
     Box(Modifier.fillMaxSize().background(Ember.background)) {
-        if (saved == null) ConnectScreen(vm, scan) else Main(vm)
+        val state by vm.state.collectAsState()
+        when {
+            saved == null -> ConnectScreen(vm, scan)
+            state.effectiveMode == null -> ModePickerScreen(vm)
+            state.effectiveMode == io.github.yohann69.sing.protocol.AppMode.quiz -> QuizMain(vm)
+            else -> Main(vm)
+        }
         toast?.let {
             LaunchedEffect(it) { delay(2800); vm.clearToast() }
             Snackbar(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp)) { Text(tr(it)) }
@@ -91,6 +97,7 @@ fun Main(vm: PadViewModel) {
                     }
                 }
                 if (!connected) Icon(Icons.Rounded.WifiOff, tr("Reconnecting…"), Modifier.padding(start = 8.dp), tint = MaterialTheme.colorScheme.error)
+                if (wide) Box(Modifier.padding(start = 8.dp)) { ModeChip(vm) }
                 val singer = state.singers.firstOrNull { it.id == me }
                 Row(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.07f)).clickable { picking = true }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (singer != null) { SingerDot(singer, 14); Spacer(Modifier.width(6.dp)); Text(singer.name, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
@@ -99,6 +106,7 @@ fun Main(vm: PadViewModel) {
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
                     DropdownMenu(menu, { menu = false }) {
+                        if (vm.canControlLive) DropdownMenuItem({ Text("Passer à La Suite !") }, { menu = false; vm.setMode(io.github.yohann69.sing.protocol.AppMode.quiz) }, leadingIcon = { Icon(Icons.Rounded.Quiz, null) })
                         DropdownMenuItem({ Text(tr("Live settings")) }, { menu = false; panel = LiveTab.Sync }, leadingIcon = { Icon(Icons.Rounded.Tune, null) })
                         Sub.entries.forEach { s ->
                             DropdownMenuItem({ Text(tr(s.label)) }, { menu = false; sub = s }, leadingIcon = {
