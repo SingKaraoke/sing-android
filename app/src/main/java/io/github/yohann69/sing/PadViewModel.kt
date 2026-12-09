@@ -212,7 +212,11 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     /** Transport, volumes, effects, sync, key and queue: hosts, and guests when the owner allows it. */
     val canControlLive get() = isHost || _state.value.settings.privacy.guestsControlLive
 
-    fun showToast(t: String) { _toast.value = t }
+    private val _lyricScale = MutableStateFlow(prefs.getFloat("lyricScale", 1f))
+    val lyricScale: StateFlow<Float> = _lyricScale.asStateFlow()
+    fun setLyricScale(v: Float) { _lyricScale.value = v.coerceIn(0.6f, 2.5f); prefs.edit().putFloat("lyricScale", _lyricScale.value).apply() }
+
+    fun showToast(t: String) { _toast.value = tr(t) }
     fun clearToast() { _toast.value = null }
 
     fun pair(endpoint: Endpoint, code: String, onDone: (String?) -> Unit) = viewModelScope.launch {
@@ -272,7 +276,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearCache(r: ClearCacheRequest) = viewModelScope.launch {
-        runCatching { client?.clearCache(r) }.getOrNull()?.let { showToast("Freed ${android.text.format.Formatter.formatShortFileSize(getApplication(), it.freedBytes)}") }
+        runCatching { client?.clearCache(r) }.getOrNull()?.let { showToast(tr("Freed") + " ${android.text.format.Formatter.formatShortFileSize(getApplication(), it.freedBytes)}") }
         loadOwner()
     }
 
@@ -302,7 +306,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(preparingByID = map)
             }
             is ServerMessage.YoureUp -> if (m.singerID == _singer.value && m.songsAway <= 2)
-                showToast(if (m.songsAway == 1) "You're up next! 🎤" else "You're up in ${m.songsAway} songs")
+                showToast(if (m.songsAway == 1) "You're up next! 🎤" else "${tr("You're up in")} ${m.songsAway} ${tr("songs")}")
             is ServerMessage.Toast -> showToast(m.message)
             is ServerMessage.Error -> { showToast(m.body.message); if (m.body.code == "unauthorized") disconnect() }
             is ServerMessage.Hello -> afterConnect()
@@ -377,7 +381,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     fun request(track: CatalogTrack) {
         client?.send(ClientMessage.request(track, listOfNotNull(_singer.value)))
-        showToast("Requested ${track.title}")
+        showToast("${tr("Requested")} ${track.title}")
     }
 
     fun remove(entryID: String) = client?.send(ClientMessage.remove(entryID))

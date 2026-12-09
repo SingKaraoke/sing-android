@@ -22,7 +22,7 @@ class Notifier(private val context: Context) {
     init {
         if (Build.VERSION.SDK_INT >= 26) {
             val m = context.getSystemService(NotificationManager::class.java)
-            m.createNotificationChannel(NotificationChannel(channel, "Party", NotificationManager.IMPORTANCE_LOW).apply { description = "Now playing and your turn" })
+            m.createNotificationChannel(NotificationChannel(channel, tr("Party"), NotificationManager.IMPORTANCE_LOW).apply { description = tr("Now playing and your turn") })
         }
     }
 
@@ -35,14 +35,14 @@ class Notifier(private val context: Context) {
         if (!connected || (song == null && state.queue.isEmpty())) return clear()
         val away = singerId?.let { id -> state.queue.indexOfFirst { e -> e.singers.any { it.id == id } }.takeIf { it >= 0 } }
         val title = when {
-            song == null -> "Sing! party"
+            song == null -> tr("Sing! party")
             np.state == PlaybackState.playing -> song.title
-            np.state == PlaybackState.finished -> "Results: ${song.title}"
-            else -> "Up: ${song.title}"
+            np.state == PlaybackState.finished -> "${tr("Results:")} ${song.title}"
+            else -> "${tr("Up:")} ${song.title}"
         }
         val text = listOfNotNull(
             song?.let { s -> np.entry?.singers?.joinToString(" & ") { it.name }?.ifEmpty { null }?.let { "$it · ${s.artist}" } ?: s.artist },
-            away?.let { if (it == 0) "You're up next!" else "You're up in ${it + 1} songs" },
+            away?.let { if (it == 0) tr("You're up next!") else "${tr("You're up in")} ${it + 1} ${tr("songs")}" },
         ).joinToString("\n")
         val key = "$title|$text"
         if (key == last) return

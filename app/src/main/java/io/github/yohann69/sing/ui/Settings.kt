@@ -162,6 +162,23 @@ private fun LazyListScope.meSection(vm: PadViewModel) {
         LaunchedEffect(Unit) { vm.loadLanguages() }
         LanguagePicker(tr("Translate lyrics on this device"), lang, languages) { vm.setLanguage(it) }
     }
+    item { AppLanguage(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+}
+
+/** The app's own language on this device: system, French or English. */
+@Composable
+fun AppLanguage(modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Language, null, tint = Ember.accentSoft)
+        Text(tr("App language"), Modifier.padding(start = 12.dp).weight(1f, fill = false))
+        Spacer(Modifier.width(16.dp))
+        SingleChoiceSegmentedButtonRow {
+            io.github.yohann69.sing.Tr.choices.forEachIndexed { i, (k, l) ->
+                SegmentedButton(io.github.yohann69.sing.Tr.language == k, { io.github.yohann69.sing.Tr.set(ctx, k) }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(if (k == "system") tr(l) else l) }
+            }
+        }
+    }
 }
 
 private fun LazyListScope.soundSection(vm: PadViewModel, openPanel: (LiveTab) -> Unit) {
@@ -285,7 +302,7 @@ private fun LazyListScope.themeSection(vm: PadViewModel) {
         val state by vm.state.collectAsState()
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("ember" to "Ember", "aurora" to "Aurora", "studio" to "Studio").forEach { (k, l) ->
-                FilterChip(state.settings.theme.preset == k, { vm.updateSettings { it.copy(theme = it.theme.copy(preset = k)) } }, { Text(l) })
+                FilterChip(state.settings.theme.preset == k, { vm.updateSettings { it.copy(theme = it.theme.copy(preset = k)) } }, { Text(tr(l)) })
             }
         }
     }

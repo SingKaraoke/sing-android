@@ -72,7 +72,7 @@ class RecordingPlayer {
 }
 
 fun shareLink(ctx: android.content.Context, url: String) {
-    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), "Share the recording"))
+    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), tr("Share the recording")))
 }
 
 @Composable
@@ -81,7 +81,7 @@ fun RecordingPlayButton(vm: PadViewModel, id: Long, share: String?) {
     val ctx = LocalContext.current
     DisposableEffect(Unit) { onDispose { player.stop() } }
     Row {
-        TextButton({ vm.client?.let { player.toggle(id, it.recordingAudioUrl(id)) } }) { Text(if (player.playingId == id) "Stop" else "Listen back") }
+        TextButton({ vm.client?.let { player.toggle(id, it.recordingAudioUrl(id)) } }) { Text(tr(if (player.playingId == id) "Stop" else "Listen back")) }
         share?.let { TextButton({ shareLink(ctx, it) }) { Text(tr("Share")) } }
     }
 }
@@ -99,25 +99,25 @@ fun RecordingsSection(vm: PadViewModel) {
     DisposableEffect(Unit) { onDispose { player.stop() } }
     GlassCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(if (vm.isHost) "Recordings" else "My recordings", style = MaterialTheme.typography.titleMedium)
+            Text(tr(if (vm.isHost) "Recordings" else "My recordings"), style = MaterialTheme.typography.titleMedium)
             if (items.isEmpty()) Text(tr("Nothing recorded yet. The host can turn recording on in the party settings."), color = Ember.text.copy(alpha = 0.6f))
             items.take(20).forEach { r ->
                 ListItem(
                     headlineContent = { Text(r.songTitle, maxLines = 1) },
                     supportingContent = {
-                        Text(listOfNotNull(r.singers.joinToString(" & ") { it.name }.ifEmpty { null }, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.recordedAt.toLong())), r.score?.let { "$it pts" }).joinToString(" · "), maxLines = 1)
+                        Text(listOfNotNull(r.singers.joinToString(" & ") { it.name }.ifEmpty { null }, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.recordedAt.toLong())), r.score?.let { "$it " + tr("pts") }).joinToString(" · "), maxLines = 1)
                     },
                     leadingContent = {
                         FilledTonalIconButton({ vm.client?.let { player.toggle(r.id, it.recordingAudioUrl(r.id)) } }) {
-                            Icon(if (player.playingId == r.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, "Play")
+                            Icon(if (player.playingId == r.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, tr("Play"))
                         }
                     },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton({ vm.client?.let { shareLink(ctx, it.shareUrl(r)) } }) { Icon(Icons.Rounded.Share, "Share") }
+                            IconButton({ vm.client?.let { shareLink(ctx, it.shareUrl(r)) } }) { Icon(Icons.Rounded.Share, tr("Share")) }
                             if (vm.isHost) {
-                                IconButton({ scope.launch { runCatching { vm.client?.replayRecording(r.id) }.onFailure { vm.showToast(it.message ?: "") } } }) { Icon(Icons.Rounded.Tv, "Replay on the TV") }
-                                IconButton({ scope.launch { runCatching { vm.client?.deleteRecording(r.id) }; load() } }) { Icon(Icons.Rounded.Delete, "Delete") }
+                                IconButton({ scope.launch { runCatching { vm.client?.replayRecording(r.id) }.onFailure { vm.showToast(it.message ?: "") } } }) { Icon(Icons.Rounded.Tv, tr("Replay on the TV")) }
+                                IconButton({ scope.launch { runCatching { vm.client?.deleteRecording(r.id) }; load() } }) { Icon(Icons.Rounded.Delete, tr("Delete")) }
                             }
                         }
                     },

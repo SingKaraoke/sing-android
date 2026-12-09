@@ -63,7 +63,7 @@ fun PinDialog(vm: PadViewModel) {
     val s by vm.pinFor.collectAsState()
     val singer = s ?: return
     var pin by remember { mutableStateOf("") }
-    AlertDialog({ vm.cancelPin() }, title = { Text("PIN for ${singer.name}") },
+    AlertDialog({ vm.cancelPin() }, title = { Text("${tr("PIN for")} ${singer.name}") },
         text = { OutlinedTextField(pin, { pin = it.filter(Char::isDigit) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)) },
         confirmButton = { Button({ vm.unlock(pin) }, enabled = pin.length >= 4) { Text(tr("Unlock")) } },
         dismissButton = { TextButton({ vm.cancelPin() }) { Text(tr("Cancel")) } })
@@ -80,10 +80,10 @@ fun YearCard(y: YearInKaraoke) = GlassCard(Modifier.fillMaxWidth()) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("${y.year} in karaoke", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("${y.songs} songs · ${y.minutes} minutes · ${y.nights} nights", fontWeight = FontWeight.SemiBold)
-        y.topSong?.let { Text("Most sung: $it") }
-        y.topArtist?.let { Text("Favourite artist: $it") }
-        if (y.bestScore != null && y.bestScoreSong != null) Text("Best score: ${y.bestScore} on ${y.bestScoreSong}")
-        y.favoriteDuetPartner?.let { Text("Favourite duet partner: $it") }
+        y.topSong?.let { Text("${tr("Most sung:")} $it") }
+        y.topArtist?.let { Text("${tr("Favourite artist:")} $it") }
+        if (y.bestScore != null && y.bestScoreSong != null) Text("${tr("Best score:")} ${y.bestScore} · ${y.bestScoreSong}")
+        y.favoriteDuetPartner?.let { Text("${tr("Favourite duet partner:")} $it") }
     }
 }
 
@@ -103,7 +103,7 @@ fun ProfileDialog(vm: PadViewModel, dismiss: () -> Unit) {
         HideSystemBars()
         Box(Modifier.fillMaxSize().background(Ember.background)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { Row(verticalAlignment = Alignment.CenterVertically) { Text(singer.name, style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f)); IconButton(dismiss) { Icon(Icons.Rounded.Close, "Close") } } }
+                item { Row(verticalAlignment = Alignment.CenterVertically) { Text(singer.name, style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f)); IconButton(dismiss) { Icon(Icons.Rounded.Close, tr("Close")) } } }
                 year?.let { y -> item { YearCard(y) } }
                 item { Toggle2(tr("Hide my score"), p.hideScore) { save(p.copy(hideScore = it)) } }
                 item { Toggle2(tr("Leave me out of leaderboards"), p.hideFromLeaderboard) { save(p.copy(hideFromLeaderboard = it)) } }
@@ -122,13 +122,13 @@ fun ProfileDialog(vm: PadViewModel, dismiss: () -> Unit) {
                         TextButton({ save(p.copy(keyOffset = (p.keyOffset + 1).coerceAtMost(6))) }) { Text("+") }
                     }
                 }
-                if (p.rangeLow != null && p.rangeHigh != null) item { Text("Comfortable range: ${noteName(p.rangeLow!!)} to ${noteName(p.rangeHigh!!)}") }
+                if (p.rangeLow != null && p.rangeHigh != null) item { Text("${tr("Comfortable range:")} ${noteName(p.rangeLow!!)} – ${noteName(p.rangeHigh!!)}") }
                 item {
                     Text(tr("Profile PIN"), Modifier.padding(top = 12.dp), color = Ember.accentSoft)
-                    OutlinedTextField(pin, { pin = it.filter(Char::isDigit) }, label = { Text(if (p.hasPIN) "PIN set, type a new one" else "Add a PIN") }, singleLine = true,
+                    OutlinedTextField(pin, { pin = it.filter(Char::isDigit) }, label = { Text(tr(if (p.hasPIN) "PIN set, type a new one" else "Add a PIN")) }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
                     Row {
-                        TextButton({ scope.launch { runCatching { vm.client?.setSingerPIN(singer.id, pin) }; pin = ""; p = p.copy(hasPIN = true) } }, enabled = pin.length >= 4) { Text(if (p.hasPIN) "Change PIN" else "Set PIN") }
+                        TextButton({ scope.launch { runCatching { vm.client?.setSingerPIN(singer.id, pin) }; pin = ""; p = p.copy(hasPIN = true) } }, enabled = pin.length >= 4) { Text(tr(if (p.hasPIN) "Change PIN" else "Set PIN")) }
                         if (p.hasPIN) TextButton({ scope.launch { runCatching { vm.client?.setSingerPIN(singer.id, null) }; p = p.copy(hasPIN = false) } }) { Text(tr("Remove PIN"), color = MaterialTheme.colorScheme.error) }
                     }
                 }
@@ -150,16 +150,16 @@ fun MicSection(vm: PadViewModel, p: PlaybackSettings) {
         if (channels > 1) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text(tr("Separate volume per mic"), Modifier.weight(1f)); Switch(p.separateMics, { v -> vm.updateSettings { it.copy(playback = it.playback.copy(separateMics = v)) } }) }
             if (p.separateMics) for (c in 0 until channels.coerceAtMost(4)) {
-                Text("Mic ${c + 1}: ${((p.micChannelGains.getOrElse(c) { 1.0 }) * 100).toInt()}%")
+                Text("${tr("Mic")} ${c + 1}: ${((p.micChannelGains.getOrElse(c) { 1.0 }) * 100).toInt()}%")
                 Slider(p.micChannelGains.getOrElse(c) { 1.0 }.toFloat(), { v ->
                     vm.updateSettings { s -> s.copy(playback = s.playback.copy(micChannelGains = List(4) { i -> if (i == c) v.toDouble() else s.playback.micChannelGains.getOrElse(i) { 1.0 } })) }
                 }, valueRange = 0f..1.5f)
             }
             for (slot in 0 until channels.coerceAtMost(4)) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (slot == 0) "First singer" else "Singer ${slot + 1}", Modifier.width(110.dp))
+                Text(if (slot == 0) tr("First singer") else "${tr("Singer")} ${slot + 1}", Modifier.width(110.dp))
                 for (c in 0 until channels.coerceAtMost(4)) FilterChip(p.micSlots.getOrElse(slot) { slot } == c, {
                     vm.updateSettings { s -> s.copy(playback = s.playback.copy(micSlots = List(4) { i -> if (i == slot) c else s.playback.micSlots.getOrElse(i) { i } })) }
-                }, { Text("Mic ${c + 1}") })
+                }, { Text("${tr("Mic")} ${c + 1}") })
             }
         }
     }
@@ -173,26 +173,27 @@ fun TeleprompterDialog(vm: PadViewModel, dismiss: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(33) } }
     val pos = state.nowPlaying.estimatedPositionMs(now) / 1000.0
+    val k by vm.lyricScale.collectAsState()
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         HideSystemBars()
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().pinchLyrics(vm)) {
             BlobBackground(state.nowPlaying.entry?.song?.palette)
             Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 val l = lyrics
                 val pause = l?.breakProgress(pos)
                 val i = l?.lineIndex(pos + 0.15)?.takeIf { pause == null }
-                if (pause != null) PauseDots(pause, 26)
+                if (pause != null) PauseDots(pause, (26 * k).toInt())
                 val prev = i?.takeIf { !l.hasBreak(it) }?.let { l.lines.getOrNull(it - 1) }
-                prev?.let { Text(it.text, fontSize = 26.sp, color = Ember.text.copy(alpha = 0.4f), textAlign = TextAlign.Center) }
+                prev?.let { Text(it.text, fontSize = (26 * k).sp, lineHeight = (32 * k).sp, color = Ember.text.copy(alpha = 0.4f), textAlign = TextAlign.Center) }
                 Spacer(Modifier.height(18.dp))
                 if (pause == null) Text(if (l != null && i != null) karaoke(l.lines[i], pos, voiceColor(l, l.lines[i], state.settings.tv.showSingerNames)) else androidx.compose.ui.text.buildAnnotatedString { append(state.nowPlaying.currentLine ?: "♪") },
-                    style = LyricStyle.copy(fontSize = 44.sp, lineHeight = 52.sp), textAlign = TextAlign.Center)
-                i?.let { l?.lines?.getOrNull(it)?.romanization }?.let { Text(it, fontSize = 22.sp, color = Ember.text.copy(alpha = 0.7f)) }
+                    style = LyricStyle.copy(fontSize = (44 * k).sp, lineHeight = (52 * k).sp), textAlign = TextAlign.Center)
+                i?.let { l?.lines?.getOrNull(it)?.romanization }?.let { Text(it, fontSize = (22 * k).sp, color = Ember.text.copy(alpha = 0.7f)) }
                 Spacer(Modifier.height(18.dp))
                 val next = i?.takeIf { !l.hasBreak(it + 1) }?.let { l.lines.getOrNull(it + 1) } ?: l?.lines?.firstOrNull()?.takeIf { i == null && pause == null && !l.hasBreak(0) }
-                next?.let { Text(it.text, fontSize = 28.sp, color = Ember.text.copy(alpha = 0.55f), textAlign = TextAlign.Center) }
+                next?.let { Text(it.text, fontSize = (28 * k).sp, lineHeight = (34 * k).sp, color = Ember.text.copy(alpha = 0.55f), textAlign = TextAlign.Center) }
             }
-            IconButton(dismiss, Modifier.align(Alignment.TopEnd).padding(20.dp)) { Icon(Icons.Rounded.Close, "Close") }
+            IconButton(dismiss, Modifier.align(Alignment.TopEnd).padding(20.dp)) { Icon(Icons.Rounded.Close, tr("Close")) }
         }
     }
 }

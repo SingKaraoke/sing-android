@@ -69,11 +69,11 @@ fun RatingRow(vm: PadViewModel, songId: Long) {
     val r = ratings[songId]
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalIconToggleButton(r?.favorite == true, { vm.rate(songId) { it.copy(favorite = !it.favorite) } }) {
-            Icon(if (r?.favorite == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (r?.favorite == true) Color(0xFFFF6B9A) else Ember.text)
+            Icon(if (r?.favorite == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, tr("Favorite"), tint = if (r?.favorite == true) Color(0xFFFF6B9A) else Ember.text)
         }
-        FilledTonalIconToggleButton(r?.value == 1, { vm.rate(songId) { it.copy(value = if (it.value == 1) 0 else 1) } }) { Icon(Icons.Rounded.ThumbUp, "Like") }
-        FilledTonalIconToggleButton(r?.value == -1, { vm.rate(songId) { it.copy(value = if (it.value == -1) 0 else -1) } }) { Icon(Icons.Rounded.ThumbDown, "Dislike") }
-        FilledTonalIconToggleButton(r?.neverSuggest == true, { vm.rate(songId) { it.copy(neverSuggest = !it.neverSuggest) } }) { Icon(Icons.Rounded.VisibilityOff, "Never suggest") }
+        FilledTonalIconToggleButton(r?.value == 1, { vm.rate(songId) { it.copy(value = if (it.value == 1) 0 else 1) } }) { Icon(Icons.Rounded.ThumbUp, tr("Like")) }
+        FilledTonalIconToggleButton(r?.value == -1, { vm.rate(songId) { it.copy(value = if (it.value == -1) 0 else -1) } }) { Icon(Icons.Rounded.ThumbDown, tr("Dislike")) }
+        FilledTonalIconToggleButton(r?.neverSuggest == true, { vm.rate(songId) { it.copy(neverSuggest = !it.neverSuggest) } }) { Icon(Icons.Rounded.VisibilityOff, tr("Never suggest")) }
     }
 }
 
@@ -113,7 +113,7 @@ fun OwnerPanel(vm: PadViewModel, dismiss: (() -> Unit)?) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(tr("Owner"), style = if (dismiss != null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                        if (dismiss != null) IconButton(dismiss) { Icon(Icons.Rounded.Close, "Close") }
+                        if (dismiss != null) IconButton(dismiss) { Icon(Icons.Rounded.Close, tr("Close")) }
                     }
                 }
                 if (locked) {
@@ -154,7 +154,7 @@ fun OwnerPanel(vm: PadViewModel, dismiss: (() -> Unit)?) {
                 item { Text(tr("Biggest songs"), style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(top = 16.dp)) }
                 items(st.biggestSongs.take(10)) { s ->
                     ListItem({ Text(s.title, maxLines = 1) }, supportingContent = { Text("${s.artist} · ${size(s.bytes)}", maxLines = 1) },
-                        trailingContent = { IconButton({ confirm = ClearCacheRequest(songID = s.id) }) { Icon(Icons.Rounded.Delete, "Clear") } },
+                        trailingContent = { IconButton({ confirm = ClearCacheRequest(songID = s.id) }) { Icon(Icons.Rounded.Delete, tr("Clear")) } },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent))
                 }
                 item { Text(tr("AI models"), style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(top = 16.dp)) }
@@ -164,9 +164,9 @@ fun OwnerPanel(vm: PadViewModel, dismiss: (() -> Unit)?) {
                 listOf("tv" to "TV display", "playback" to "Playback and mics", "queue" to "Queue rules", "theme" to "Theme").forEach { (k, l) ->
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(l, Modifier.weight(1f))
+                            Text(tr(l), Modifier.weight(1f))
                             listOf("guests" to "Guests", "hosts" to "Hosts", "mac" to "Mac").forEach { (v, n) ->
-                                androidx.compose.material3.FilterChip((state.settings.locks[k] ?: "hosts") == v, { vm.updateOwnerSettings { s -> s.copy(locks = s.locks + (k to v)) } }, { Text(n) })
+                                androidx.compose.material3.FilterChip((state.settings.locks[k] ?: "hosts") == v, { vm.updateOwnerSettings { s -> s.copy(locks = s.locks + (k to v)) } }, { Text(tr(n)) })
                             }
                         }
                     }
@@ -175,14 +175,14 @@ fun OwnerPanel(vm: PadViewModel, dismiss: (() -> Unit)?) {
                 items(audit.take(40)) { e -> ListItem({ Text("${e.who} ${e.action}") }, supportingContent = { Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(e.at.toLong()))) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent)) }
                 item { Text(tr("Paired devices"), style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(top = 16.dp)) }
                 items(o.pads) { p ->
-                    ListItem({ Text(p.name) }, supportingContent = { Text((if (p.role.name == "host") "Host" else "Guest") + if (p.connected) " · connected" else "") },
+                    ListItem({ Text(p.name) }, supportingContent = { Text(tr(if (p.role.name == "host") "Host" else "Guest") + if (p.connected) " · " + tr("connected") else "") },
                         trailingContent = { TextButton({ vm.unpair(p.id) }) { Text(tr("Unpair"), color = MaterialTheme.colorScheme.error) } },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent))
                 }
                 val s = state.settings
                 item { Text(tr("Storage limits"), style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(top = 16.dp)) }
-                item { Stepper(tr("Cache limit"), s.storage.limitGB, if (s.storage.limitGB == 0.0) "No limit" else "${s.storage.limitGB.toInt()} GB", 5.0) { v -> vm.updateOwnerSettings { it.copy(storage = it.storage.copy(limitGB = v)) } } }
-                item { Stepper(tr("Stems limit"), s.storage.stemsLimitGB, if (s.storage.stemsLimitGB == 0.0) "No limit" else "${s.storage.stemsLimitGB.toInt()} GB", 5.0) { v -> vm.updateOwnerSettings { it.copy(storage = it.storage.copy(stemsLimitGB = v)) } } }
+                item { Stepper(tr("Cache limit"), s.storage.limitGB, if (s.storage.limitGB == 0.0) tr("No limit") else "${s.storage.limitGB.toInt()} GB", 5.0) { v -> vm.updateOwnerSettings { it.copy(storage = it.storage.copy(limitGB = v)) } } }
+                item { Stepper(tr("Stems limit"), s.storage.stemsLimitGB, if (s.storage.stemsLimitGB == 0.0) tr("No limit") else "${s.storage.stemsLimitGB.toInt()} GB", 5.0) { v -> vm.updateOwnerSettings { it.copy(storage = it.storage.copy(stemsLimitGB = v)) } } }
                 item { OwnerToggle(tr("Free space automatically"), s.storage.autoFree) { v -> vm.updateOwnerSettings { it.copy(storage = it.storage.copy(autoFree = v)) } } }
                 item { Text(tr("Processing"), style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(top = 16.dp)) }
                 item { OwnerToggle(tr("Process the whole library in the background"), s.system.processLibraryInBackground) { v -> vm.updateOwnerSettings { it.copy(system = it.system.copy(processLibraryInBackground = v)) } } }
@@ -196,7 +196,7 @@ fun OwnerPanel(vm: PadViewModel, dismiss: (() -> Unit)?) {
                 item { OwnerToggle(tr("The Sing! app joins as host with the TV's QR code"), s.privacy.appsJoinAsHost) { v -> vm.updateOwnerSettings { it.copy(privacy = it.privacy.copy(appsJoinAsHost = v)) } } }
                 item { OwnerToggle(tr("Guests can add themselves"), s.privacy.guestsCanCreateSingers) { v -> vm.updateOwnerSettings { it.copy(privacy = it.privacy.copy(guestsCanCreateSingers = v)) } } }
                 item { Text(tr("Network"), style = MaterialTheme.typography.titleMedium, color = Ember.accentSoft, modifier = Modifier.padding(top = 16.dp)) }
-                item { Stepper(tr("Paired devices allowed"), s.network.maxPads.toDouble(), if (s.network.maxPads == 0) "No limit" else "${s.network.maxPads}", 1.0) { v -> vm.updateOwnerSettings { it.copy(network = it.network.copy(maxPads = v.toInt())) } } }
+                item { Stepper(tr("Paired devices allowed"), s.network.maxPads.toDouble(), if (s.network.maxPads == 0) tr("No limit") else "${s.network.maxPads}", 1.0) { v -> vm.updateOwnerSettings { it.copy(network = it.network.copy(maxPads = v.toInt())) } } }
             }
         }
     }
@@ -229,8 +229,8 @@ fun SongSettingsDialog(vm: PadViewModel, songId: Long, dismiss: () -> Unit) {
         text = {
             val cur = s
             if (cur == null) Text(tr("Loading…")) else Column {
-                Stepper(tr("Lyric timing"), cur.lyricOffsetMs.toDouble(), if (cur.lyricOffsetMs == 0) "As found" else "%+d ms".format(cur.lyricOffsetMs), 100.0, allowNegative = true) { s = cur.copy(lyricOffsetMs = it.toInt()) }
-                Stepper(tr("Key"), cur.keyShift.toDouble(), if (cur.keyShift == 0) "Original" else "%+d".format(cur.keyShift), 1.0, allowNegative = true) { s = cur.copy(keyShift = it.toInt().coerceIn(-6, 6)) }
+                Stepper(tr("Lyric timing"), cur.lyricOffsetMs.toDouble(), if (cur.lyricOffsetMs == 0) tr("As found") else "%+d ms".format(cur.lyricOffsetMs), 100.0, allowNegative = true) { s = cur.copy(lyricOffsetMs = it.toInt()) }
+                Stepper(tr("Key"), cur.keyShift.toDouble(), if (cur.keyShift == 0) tr("Original") else "%+d".format(cur.keyShift), 1.0, allowNegative = true) { s = cur.copy(keyShift = it.toInt().coerceIn(-6, 6)) }
                 Stepper(tr("Tempo"), cur.tempo, "${(cur.tempo * 100).toInt()}%", 0.05) { s = cur.copy(tempo = it.coerceIn(0.75, 1.25)) }
                 OwnerToggle(tr("Hide in family mode"), cur.hiddenInFamilyMode) { s = cur.copy(hiddenInFamilyMode = it) }
                 OwnerToggle(tr("Keep stems"), cur.pinned) { s = cur.copy(pinned = it) }

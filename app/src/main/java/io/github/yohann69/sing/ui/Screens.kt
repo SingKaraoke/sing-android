@@ -194,6 +194,7 @@ fun ConnectScreen(vm: PadViewModel, onScan: () -> Unit) {
                     OutlinedButton({ manual.split(":").let { target = Endpoint(it[0], it[0], it.getOrNull(1)?.toIntOrNull() ?: 47800) } }, enabled = manual.isNotBlank()) { Text(tr("Next")) }
                 }
             }
+            item { AppLanguage(Modifier.padding(top = 16.dp)) }
         }
     }
     target?.let { ep -> CodeDialog(ep, vm) { target = null } }
@@ -219,7 +220,7 @@ fun CodeDialog(ep: Endpoint, vm: PadViewModel, dismiss: () -> Unit) {
         },
         confirmButton = {
             Button({ busy = true; vm.pair(ep, code) { e -> busy = false; if (e == null) dismiss() else error = e } }, enabled = code.length == 6 && !busy) {
-                Text("Join ${ep.name}")
+                Text("${tr("Join")} ${ep.name}")
             }
         },
         dismissButton = { TextButton(dismiss) { Text(tr("Cancel")) } },

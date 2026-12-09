@@ -62,7 +62,7 @@ fun StageScreen(vm: PadViewModel, wide: Boolean, openPanel: (LiveTab) -> Unit) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SongHeader(vm) { prompter = true }
                 PartPicker(vm)
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { StageLyrics(vm) }
+                Box(Modifier.weight(1f).fillMaxWidth().pinchLyrics(vm), contentAlignment = Alignment.Center) { StageLyrics(vm) }
                 SongProgress(vm)
                 if (vm.canControlLive) Transport(vm)
                 QuickTiles(vm, openPanel)
@@ -142,13 +142,14 @@ private fun StageLyrics(vm: PadViewModel) {
         val agent = line.agent ?: return false
         return agent != myVoice && l.agents.firstOrNull { it.id == agent }?.isGroup != true
     }
-    val big = LyricStyle.copy(fontSize = 32.sp, lineHeight = 40.sp, textAlign = TextAlign.Center)
-    val small = LyricStyle.copy(fontSize = 20.sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
+    val k by vm.lyricScale.collectAsState()
+    val big = LyricStyle.copy(fontSize = (32 * k).sp, lineHeight = (40 * k).sp, textAlign = TextAlign.Center)
+    val small = LyricStyle.copy(fontSize = (20 * k).sp, lineHeight = (26 * k).sp, textAlign = TextAlign.Center)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val l = lyrics
         val i = l?.lineIndex(pos + 0.15)
         val pause = l?.breakProgress(pos)
-        if (pause != null) PauseDots(pause, 20)
+        if (pause != null) PauseDots(pause, (20 * k).toInt())
         else AnimatedContent(i, transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) }, label = "line") { idx ->
             val line = if (l != null && idx != null) l.lines[idx] else null
             Text(

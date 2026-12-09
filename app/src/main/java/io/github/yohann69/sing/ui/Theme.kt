@@ -1,5 +1,10 @@
 package io.github.yohann69.sing.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -116,3 +121,20 @@ fun HideSystemBars() {
         onDispose {}
     }
 }
+
+/** Two fingers pinch the lyrics bigger or smaller; one finger passes through to the pager and swipes; a double tap resets. */
+fun Modifier.pinchLyrics(vm: io.github.yohann69.sing.PadViewModel): Modifier = this
+    .pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            do {
+                val e = awaitPointerEvent()
+                if (e.changes.count { it.pressed } >= 2) {
+                    val z = e.calculateZoom()
+                    if (z != 1f) vm.setLyricScale(vm.lyricScale.value * z)
+                    e.changes.forEach { it.consume() }
+                }
+            } while (e.changes.any { it.pressed })
+        }
+    }
+    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { vm.setLyricScale(1f) }) }
