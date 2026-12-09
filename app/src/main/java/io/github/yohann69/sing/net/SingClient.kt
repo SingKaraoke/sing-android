@@ -128,6 +128,7 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
     suspend fun duetSuggestions(a: Long, b: Long): List<Suggestion> = get("/v1/suggestions/duet", "a" to a, "b" to b)
     suspend fun smartKey(song: Long, singer: Long): SmartKey = get("/v1/songs/$song/smartkey", "singer" to singer)
     suspend fun singerStats(id: Long): SingerStats = get("/v1/stats/singers/$id")
+    suspend fun quizStats(): io.github.yohann69.sing.protocol.QuizStats = get("/v1/quiz/stats")
     suspend fun updateSingerPrefs(id: Long, p: SingerPrefs) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Put, "/v1/singers/$id/prefs", json.encodeToString(SingerPrefs.serializer(), p)) }
     suspend fun updateSingerProfile(s: Singer) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Put, "/v1/singers/${s.id}/profile", json.encodeToString(Singer.serializer(), s)) }
     suspend fun setSingerPIN(id: Long, pin: String?) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Post, "/v1/singers/$id/pin", if (pin == null) "{}" else "{\"pin\":\"${pin.filter(Char::isDigit)}\"}") }

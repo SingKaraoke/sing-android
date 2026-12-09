@@ -231,6 +231,7 @@ data class SingSettings(
     val network: NetworkSettings = NetworkSettings(),
     val privacy: PrivacySettings = PrivacySettings(),
     val locks: Map<String, String> = emptyMap(),
+    val quiz: QuizSettings = QuizSettings(),
 )
 
 @Serializable
@@ -251,6 +252,9 @@ data class SystemSettings(
     val maintenanceHour: JsonElement = JsonPrimitive(4),
     /** Fill missing year, genre and artwork from MusicBrainz and the Cover Art Archive. */
     val musicBrainz: Boolean = true,
+    /** Every screen asks "karaoke or quiz?" when Sing! opens; otherwise `lastMode` is used. Host pads only. */
+    val askModeAtLaunch: Boolean = true,
+    val lastMode: String = "karaoke",
 )
 
 @Serializable
@@ -374,8 +378,16 @@ data class LiveState(
     val recap: PartyRecap? = null,
     val preparingByID: Map<String, Double> = emptyMap(),
     val micSources: List<MicSource>? = null,
+    /** Absent until someone picks a mode; see `effectiveMode`. */
+    val mode: AppMode? = null,
+    val quiz: QuizState? = null,
+    /** Always sent by Macs that know the quiz. */
+    val quizResumable: Boolean? = null,
 ) {
     fun preparing(id: Long): Double? = preparingByID[id.toString()]
+
+    /** null means "not chosen yet" only on a Mac that knows modes; older Macs are karaoke. */
+    val effectiveMode: AppMode? get() = mode ?: if (quizResumable == null) AppMode.karaoke else null
 }
 
 @Serializable
@@ -516,6 +528,8 @@ sealed interface ServerMessage {
     data class Meter(val levels: List<Float>, val sources: Map<String, Float> = emptyMap()) : ServerMessage
     /** The newest stretch of the TV's live pitch lines; points are [time, midi, onTarget 0/1]. */
     data class LivePitch(val points: List<List<Double>>, val score: Int?, val voices: List<LiveVoiceFrame>) : ServerMessage
+    /** What the Mac hears a quiz player answer. */
+    data class Transcript(val transcript: QuizTranscript) : ServerMessage
 
     companion object {
         @Serializable private data class HelloData(val server: ServerInfo, val role: PadRole, val padID: String)
@@ -541,6 +555,7 @@ sealed interface ServerMessage {
                     "error" -> Error(j.decodeFromJsonElement(data))
                     "meter" -> j.decodeFromJsonElement<MeterData>(data).let { Meter(it.levels, it.sources ?: emptyMap()) }
                     "livePitch" -> j.decodeFromJsonElement<LivePitchData>(data).let { LivePitch(it.points, it.score, it.voices) }
+                    "quizTranscript" -> Transcript(j.decodeFromJsonElement(data))
                     else -> null
                 }
             }.getOrNull()
@@ -571,6 +586,20 @@ object ClientMessage {
     fun setTempo(v: Double) = msg("setTempo", buildJsonObject { put("value", v) })
     fun setLyricOffset(ms: Int) = msg("setLyricOffset", buildJsonObject { put("ms", ms) })
     fun ping() = msg("ping", null)
+
+    fun setMode(mode: AppMode) = msg("setMode", buildJsonObject { put("mode", mode.name) })
+    fun quizStart(setup: QuizSetup) = msg("quizStart", enc(setup))
+    fun quizResume() = msg("quizResume", buildJsonObject {})
+    fun quizChooseTheme(themeID: String) = msg("quizChooseTheme", buildJsonObject { put("themeID", themeID) })
+    fun quizGuess(words: List<String>, playerID: String? = null) = msg("quizGuess", buildJsonObject { put("words", enc(words)); playerID?.let { put("playerID", it) } })
+    fun quizEditWord(index: Int, text: String, playerID: String? = null) = msg("quizEditWord", buildJsonObject { put("index", index); put("text", text); playerID?.let { put("playerID", it) } })
+    fun quizResing(playerID: String? = null) = msg("quizResing", buildJsonObject { playerID?.let { put("playerID", it) } })
+    fun quizLock(playerID: String? = null) = msg("quizLock", buildJsonObject { playerID?.let { put("playerID", it) } })
+    fun quizJoker(kind: QuizJokerKind, playerID: String? = null) = msg("quizJoker", buildJsonObject { put("kind", kind.name); playerID?.let { put("playerID", it) } })
+    fun quizFinale(play: Boolean) = msg("quizFinale", buildJsonObject { put("play", play) })
+    fun quizOverride(playerID: String, index: Int, correct: Boolean) = msg("quizOverride", buildJsonObject { put("playerID", playerID); put("index", index); put("correct", correct) })
+    fun quizControl(command: QuizCommand) = msg("quizControl", buildJsonObject { put("command", command.name) })
+    fun quizClaim(playerID: String) = msg("quizClaim", buildJsonObject { put("playerID", playerID) })
 }
 
 fun JsonObject.str(key: String) = this[key]?.jsonPrimitive?.content
