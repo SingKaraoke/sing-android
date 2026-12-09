@@ -26,6 +26,9 @@ class PhoneMicSender(private val context: Context) {
     private var worker: Thread? = null
 
     val isRunning get() = running
+    /** Loudness of the last packet, 0 to 1, for the quiz answer screen. */
+    @Volatile var level = 0f
+        private set
 
     @SuppressLint("MissingPermission")
     fun start(host: String, port: Int, keyB64: String, rate: Int = 24000) {
@@ -63,7 +66,9 @@ class PhoneMicSender(private val context: Context) {
                     buf.put(key, 0, 8)
                     buf.order(ByteOrder.BIG_ENDIAN).putInt(seq++)
                     buf.order(ByteOrder.LITTLE_ENDIAN)
-                    for (s in pcm) buf.putShort(s)
+                    var sum = 0.0
+                    for (s in pcm) { buf.putShort(s); sum += s.toDouble() * s }
+                    level = (kotlin.math.sqrt(sum / pcm.size) / 32768.0 * 6).toFloat().coerceAtMost(1f)
                     socket.send(DatagramPacket(buf.array(), buf.position(), addr, port))
                 }
             } finally {

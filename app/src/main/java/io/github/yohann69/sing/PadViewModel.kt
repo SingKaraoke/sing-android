@@ -19,6 +19,10 @@ import io.github.yohann69.sing.protocol.PadRole
 import io.github.yohann69.sing.protocol.ServerMessage
 import io.github.yohann69.sing.protocol.SingSettings
 import io.github.yohann69.sing.protocol.SongSummary
+import io.github.yohann69.sing.protocol.AppMode
+import io.github.yohann69.sing.protocol.QuizState
+import io.github.yohann69.sing.protocol.QuizStats
+import io.github.yohann69.sing.protocol.QuizTranscript
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -120,6 +124,28 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() { phoneMic.stop(); super.onCleared() }
+
+    // MARK: La Suite !
+
+    private val _quizTranscripts = MutableStateFlow<Map<String, QuizTranscript>>(emptyMap())
+    /** What the Mac hears each quiz player answer, live. */
+    val quizTranscripts: StateFlow<Map<String, QuizTranscript>> = _quizTranscripts.asStateFlow()
+    val phoneMicLevel: Float get() = phoneMic.level
+    val myPadID: String? get() = _saved.value?.padID
+
+    fun myQuizPlayers(q: QuizState): List<String> = q.players.filter { it.padID != null && it.padID == myPadID }.map { it.id }
+
+    /** The player this device answers for right now, if it is their turn. */
+    fun answering(q: QuizState): String? = myQuizPlayers(q).let { mine -> q.currentPlayerIDs.firstOrNull { it in mine } }
+
+    /** The player's device is their mic: turn it on unless the Mac listens to another mic for them. */
+    fun quizMicOn(q: QuizState, playerID: String) {
+        if (!_phoneMicOn.value && q.player(playerID)?.micSourceID == null && q.recognition?.typingOnly != true) togglePhoneMic()
+    }
+
+    fun quiz(message: String) { client?.send(message) }
+    fun setMode(mode: AppMode) = quiz(ClientMessage.setMode(mode))
+    suspend fun quizStats(): QuizStats? = runCatching { client?.quizStats() }.getOrNull()
     private val _update = MutableStateFlow<String?>(null)
     /** Set when the Mac runs a newer Sing! than this app. */
     val update: StateFlow<String?> = _update.asStateFlow()
@@ -315,6 +341,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
             is ServerMessage.Hello -> afterConnect()
             is ServerMessage.Meter -> { _meters.value = m.levels; _sourceLevels.value = m.sources }
             is ServerMessage.LivePitch -> _myLiveScore.value = m.voices.firstOrNull { it.id == mySourceId }?.score
+            is ServerMessage.Transcript -> _quizTranscripts.update { it + (m.transcript.playerID to m.transcript) }
         }
     }
 
