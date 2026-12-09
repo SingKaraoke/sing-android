@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -73,7 +74,7 @@ fun TonightPage(vm: PadViewModel, wide: Boolean, addSinger: () -> Unit) {
         }
         item { Heading(tr("Sung tonight"), Icons.Rounded.History) }
         if (history.isEmpty()) item { Text(tr(if (historyKnown) "Nothing sung yet tonight." else "Update Sing on the Mac to see the songs sung tonight."), color = Ember.text.copy(alpha = 0.6f)) }
-        items(history, key = { "h${it.song.id}-${it.startedAt}" }) { h -> HistoryRow(vm, h) { song = h.song } }
+        itemsIndexed(history, key = { i, h -> "h$i-${h.song.id}-${h.startedAt}" }) { _, h -> HistoryRow(vm, h) { song = h.song } }
         if (wishes.isNotEmpty()) {
             item { Heading(tr("Want to sing"), Icons.Rounded.Favorite) }
             present.forEach { s ->
