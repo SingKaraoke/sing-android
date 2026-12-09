@@ -48,10 +48,10 @@ fun App(vm: PadViewModel, scan: () -> Unit) {
     }
 }
 
-private enum class Page(val label: String) { Search("Search"), Stage("Stage"), Queue("Queue") }
+private enum class Page(val label: String) { Search("Search"), Stage("Stage"), Tonight("Tonight") }
 private enum class Sub(val label: String) { ForYou("For you"), Stats("Stats"), Settings("Settings") }
 
-/** Three pages side by side, swiped like a music app: search on the left, the stage in the middle, the queue on the right. */
+/** Three pages side by side, swiped like a music app: search on the left, the stage in the middle, tonight on the right. */
 @Composable
 fun Main(vm: PadViewModel) {
     val pager = rememberPagerState(Page.Stage.ordinal) { Page.entries.size }
@@ -67,6 +67,9 @@ fun Main(vm: PadViewModel) {
     LaunchedEffect(state.singers, me) { if (state.singers.isNotEmpty() && state.singers.none { it.id == me }) picking = true }
     BackHandler(sub == null && pager.currentPage != Page.Stage.ordinal) { scope.launch { pager.animateScrollToPage(Page.Stage.ordinal) } }
     BackHandler(sub != null) { sub = null }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(pager.currentPage, pager.isScrollInProgress, panel, sub) { focus.clearFocus(); keyboard?.hide() }
     val goStage: () -> Unit = { scope.launch { pager.animateScrollToPage(Page.Stage.ordinal) } }
 
     Box(Modifier.fillMaxSize().background(Ember.background)) {
@@ -80,9 +83,9 @@ fun Main(vm: PadViewModel) {
                                 .clickable { scope.launch { pager.animateScrollToPage(p.ordinal) } }.padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(when (p) { Page.Search -> Icons.Rounded.Search; Page.Stage -> Icons.Rounded.Mic; Page.Queue -> Icons.Rounded.QueueMusic }, null, Modifier.size(18.dp), tint = if (on) Ember.accentSoft else Ember.text.copy(alpha = 0.75f))
+                            Icon(when (p) { Page.Search -> Icons.Rounded.Search; Page.Stage -> Icons.Rounded.Mic; Page.Tonight -> Icons.Rounded.Celebration }, null, Modifier.size(18.dp), tint = if (on) Ember.accentSoft else Ember.text.copy(alpha = 0.75f))
                             Spacer(Modifier.width(6.dp))
-                            Text(tr(p.label) + if (p == Page.Queue && state.queue.isNotEmpty()) " ${state.queue.size}" else "", fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            Text(tr(p.label) + if (p == Page.Tonight && !wide && state.queue.isNotEmpty()) " ${state.queue.size}" else "", fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                         }
                     }
                 }
@@ -108,7 +111,7 @@ fun Main(vm: PadViewModel) {
                 when (Page.entries[page]) {
                     Page.Search -> SearchPage(vm)
                     Page.Stage -> StageScreen(vm, wide) { panel = it }
-                    Page.Queue -> QueuePage(vm)
+                    Page.Tonight -> TonightPage(vm, wide)
                 }
             }
             if (pager.currentPage != Page.Stage.ordinal) MiniPlayer(vm, goStage)

@@ -130,7 +130,7 @@ private fun StageLyrics(vm: PadViewModel) {
         return
     }
     if (np.entry == null) {
-        Text(tr("Swipe right to find a song, left to see the queue"), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = Ember.text.copy(alpha = 0.7f))
+        Text(tr("Swipe right to find a song, left for tonight"), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = Ember.text.copy(alpha = 0.7f))
         return
     }
     val onlyMine by vm.onlyMyPart.collectAsState()

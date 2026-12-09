@@ -8,6 +8,7 @@ import io.github.yohann69.sing.net.Discovery
 import io.github.yohann69.sing.net.Endpoint
 import io.github.yohann69.sing.net.SingClient
 import io.github.yohann69.sing.protocol.CatalogTrack
+import io.github.yohann69.sing.protocol.Singer
 import io.github.yohann69.sing.protocol.SongRating
 import io.github.yohann69.sing.protocol.OwnerOverview
 import io.github.yohann69.sing.protocol.ClearCacheRequest
@@ -347,6 +348,17 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     fun enqueue(song: SongSummary, singers: List<Long>, playNext: Boolean, battle: Boolean = false) {
         client?.send(ClientMessage.enqueue(song.id, singers, playNext, battle && singers.size >= 2))
         showToast(if (playNext) "${song.title} plays next" else "${song.title} added to the queue")
+    }
+
+    fun dismissRequest(id: String) = client?.send(ClientMessage.dismissRequest(id))
+
+    fun replay(recording: Long) = viewModelScope.launch {
+        runCatching { client?.replayRecording(recording) }.onSuccess { showToast("Playing it on the TV") }.onFailure { showToast(it.message ?: "Could not replay") }
+    }
+
+    fun queueWishOf(singer: Singer) = viewModelScope.launch {
+        runCatching { client?.queueNextWish(singer.id) }.onSuccess { r -> showToast(r?.songs?.firstOrNull()?.let { "${it.title} → ${singer.name}" } ?: "${singer.name}: nothing on the list") }
+            .onFailure { showToast(it.message ?: "Could not queue") }
     }
 
     fun request(track: CatalogTrack) {
