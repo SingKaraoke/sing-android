@@ -591,6 +591,8 @@ object ClientMessage {
     fun quizStart(setup: QuizSetup) = msg("quizStart", enc(setup))
     fun quizResume() = msg("quizResume", buildJsonObject {})
     fun quizChooseTheme(themeID: String) = msg("quizChooseTheme", buildJsonObject { put("themeID", themeID) })
+    /** One of the two offered songs: the same message, the id prefixed by "song-". */
+    fun quizChooseSong(songID: Long) = quizChooseTheme("song-$songID")
     fun quizGuess(words: List<String>, playerID: String? = null) = msg("quizGuess", buildJsonObject { put("words", enc(words)); playerID?.let { put("playerID", it) } })
     fun quizEditWord(index: Int, text: String, playerID: String? = null) = msg("quizEditWord", buildJsonObject { put("index", index); put("text", text); playerID?.let { put("playerID", it) } })
     fun quizResing(playerID: String? = null) = msg("quizResing", buildJsonObject { playerID?.let { put("playerID", it) } })
@@ -600,6 +602,7 @@ object ClientMessage {
     fun quizOverride(playerID: String, index: Int, correct: Boolean) = msg("quizOverride", buildJsonObject { put("playerID", playerID); put("index", index); put("correct", correct) })
     fun quizControl(command: QuizCommand) = msg("quizControl", buildJsonObject { put("command", command.name) })
     fun quizClaim(playerID: String) = msg("quizClaim", buildJsonObject { put("playerID", playerID) })
+    fun quizVoice(volume: Double) = msg("quizVoice", buildJsonObject { put("volume", volume) })
 }
 
 fun JsonObject.str(key: String) = this[key]?.jsonPrimitive?.content
