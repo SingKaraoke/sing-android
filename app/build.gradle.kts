@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.yohann69.sing"
         minSdk = 29
         targetSdk = 37
-        versionCode = 16
-        versionName = "0.5.12"
+        versionCode = 20
+        versionName = "0.5.16"
     }
 
     buildTypes {
@@ -23,6 +23,7 @@ android {
         }
     }
     buildFeatures { compose = true }
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -46,5 +47,10 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("dev.chrisbanes.haze:haze:1.7.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation(bom)
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
