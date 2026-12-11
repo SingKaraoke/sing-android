@@ -80,20 +80,17 @@ val AppMode.title get() = if (this == AppMode.quiz) "La Suite !" else "Karaoké"
 val AppMode.icon: ImageVector get() = if (this == AppMode.quiz) Icons.Rounded.Quiz else Icons.Rounded.Mic
 
 val QuizFormat.title get() = when (this) {
-    QuizFormat.parcours -> "Le Parcours"
-    QuizFormat.duel -> "Le Duel"
+    QuizFormat.match, QuizFormat.parcours, QuizFormat.duel -> "Le Match"
     QuizFormat.ensemble -> "Tous ensemble"
     QuizFormat.entrainement -> "Entraînement"
 }
 val QuizFormat.subtitle get() = when (this) {
-    QuizFormat.parcours -> "Un joueur ou une équipe, des niveaux de plus en plus durs, deux thèmes à chaque fois."
-    QuizFormat.duel -> "Deux joueurs sur la même chanson, des blancs de plus en plus longs."
+    QuizFormat.match, QuizFormat.parcours, QuizFormat.duel -> "Le tenant du titre contre un challenger : les thèmes, la chanson commune, puis la finale."
     QuizFormat.ensemble -> "Tout le monde répond en secret sur sa tablette, puis on révèle."
     QuizFormat.entrainement -> "Sans points, jokers illimités, la chanson de votre choix."
 }
 val QuizFormat.icon: ImageVector get() = when (this) {
-    QuizFormat.parcours -> Icons.Rounded.Stairs
-    QuizFormat.duel -> Icons.Rounded.People
+    QuizFormat.match, QuizFormat.parcours, QuizFormat.duel -> Icons.Rounded.EmojiEvents
     QuizFormat.ensemble -> Icons.Rounded.Groups
     QuizFormat.entrainement -> Icons.Rounded.SelfImprovement
 }
@@ -110,6 +107,8 @@ val QuizJokerKind.icon: ImageVector get() = when (this) {
 val QuizPhase.title get() = when (this) {
     QuizPhase.intro -> "Générique"
     QuizPhase.board -> "Choix du thème"
+    QuizPhase.songChoice -> "Choix de la chanson"
+    QuizPhase.roundIntro -> "La suite du match"
     QuizPhase.songReveal -> "La chanson"
     QuizPhase.playing -> "Ça chante"
     QuizPhase.approach -> "Ça approche"
@@ -119,11 +118,21 @@ val QuizPhase.title get() = when (this) {
     QuizPhase.reveal -> "Révélation"
     QuizPhase.outcome -> "Résultat"
     QuizPhase.playOut -> "La suite"
-    QuizPhase.finaleOffer -> "Quitte ou double ?"
+    QuizPhase.finaleOffer -> "Je m'arrête ou je continue ?"
     QuizPhase.duelNext -> "Manche suivante"
     QuizPhase.gameOver -> "Fin de partie"
     QuizPhase.suspended -> "En pause"
 }
+val QuizMatchStage.title get() = when (this) {
+    QuizMatchStage.themes -> "Les thèmes"
+    QuizMatchStage.common -> "La chanson commune"
+    QuizMatchStage.finale -> "La finale"
+}
+
+/** Whether slot i shows its verdict: every revealed word, the last one included, until the next round. */
+fun slotFlipped(q: QuizState, playerID: String?, i: Int): Boolean = playerID?.let { q.verdicts?.get(it) } != null && i < q.revealedCount
+
+fun points(n: Int): String = java.text.NumberFormat.getIntegerInstance(java.util.Locale.FRANCE).format(n)
 
 /** Aubergine light with slow warm beams. */
 @Composable
@@ -275,6 +284,8 @@ fun QuizMain(vm: PadViewModel) {
                     q == null -> QuizHome(vm, wide)
                     q.phase == QuizPhase.gameOver && homeAfter == q.gameID -> QuizHome(vm, wide)
                     q.phase == QuizPhase.gameOver -> QuizPostGame(vm, q, wide) { homeAfter = q.gameID }
+                    vm.myQuizPlayers(q).firstOrNull { q.isIsolated(it) } != null ->
+                        IsolatedScreen(vm, q, vm.myQuizPlayers(q).first { q.isIsolated(it) })
                     else -> TwoPanes(wide,
                         main = { if (answering != null) PupitreMain(vm, q, answering) else SpectatorMain(vm, q) },
                         side = { SideColumn(vm, q, answering) })
@@ -321,7 +332,7 @@ private fun TwoPanes(wide: Boolean, main: @Composable () -> Unit, side: @Composa
 private fun QuizHome(vm: PadViewModel, wide: Boolean) {
     val state by vm.state.collectAsState()
     val me by vm.singerId.collectAsState()
-    var format by rememberSaveable { mutableStateOf(QuizFormat.parcours) }
+    var format by rememberSaveable { mutableStateOf(QuizFormat.match) }
     var picked by remember { mutableStateOf(listOfNotNull(me)) }
     var team by rememberSaveable { mutableStateOf(false) }
     var strictness by remember { mutableStateOf<QuizStrictness?>(null) }
@@ -332,24 +343,29 @@ private fun QuizHome(vm: PadViewModel, wide: Boolean) {
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<SongSummary>()) }
     var stats by remember { mutableStateOf<QuizStats?>(null) }
-    LaunchedEffect(Unit) { stats = vm.quizStats() }
+    LaunchedEffect(Unit) {
+        stats = vm.quizStats()
+        // The match starts from the title holder; the challenger is added next.
+        val holder = stats?.holderSingerIDs.orEmpty().filter { id -> state.singers.any { it.id == id } }
+        if (format == QuizFormat.match && holder.size == 1 && (picked.isEmpty() || picked == listOfNotNull(me))) picked = (holder + listOfNotNull(me)).distinct()
+    }
     LaunchedEffect(me) { if (picked.isEmpty() && me != null) picked = listOf(me!!) }
     LaunchedEffect(query) {
         if (query.isBlank()) { results = emptyList(); return@LaunchedEffect }
         delay(250)
         results = runCatching { vm.client?.search(query, readyOnly = true)?.songs }.getOrNull().orEmpty().filter { (it.lyricsKind ?: LyricsKind.plain) >= LyricsKind.word }
     }
-    val maxPlayers = when (format) { QuizFormat.parcours -> if (team) 8 else 1; QuizFormat.duel -> 2; QuizFormat.ensemble -> 8; QuizFormat.entrainement -> 1 }
+    val maxPlayers = when (format) { QuizFormat.match, QuizFormat.parcours, QuizFormat.duel -> 2; QuizFormat.ensemble -> 8; QuizFormat.entrainement -> 1 }
     fun trim() { if (picked.size > maxPlayers) picked = picked.takeLast(maxPlayers) }
-    val canStart = vm.canControlLive && picked.isNotEmpty() && (format != QuizFormat.duel || picked.size == 2)
+    val canStart = vm.canControlLive && picked.isNotEmpty() && (format != QuizFormat.match || picked.size == 2)
     fun start() {
         val singers = picked.mapNotNull { id -> state.singers.firstOrNull { it.id == id } }
         val pad = vm.myPadID
-        val players = if (team && format == QuizFormat.parcours && singers.size > 1)
+        val players = if (team && format == QuizFormat.ensemble && singers.size > 1)
             listOf(QuizPlayer(java.util.UUID.randomUUID().toString(), singers.joinToString(" & ") { it.name }, singers[0].emoji, singers[0].colorHex, singers.map { it.id }, pad))
         else singers.map { s -> QuizPlayer(java.util.UUID.randomUUID().toString(), s.name, s.emoji, s.colorHex, listOf(s.id), if (singers.size == 1 || s.id == me) pad else null) }
         vm.quiz(ClientMessage.quizStart(QuizSetup(format, players, songID = if (format == QuizFormat.entrainement) song?.id else null, strictness = strictness,
-            answerSeconds = timer.takeIf { it > 0 }?.toDouble(), finale = if (format == QuizFormat.parcours) finale else null, partyRounds = if (format == QuizFormat.ensemble) rounds else null)))
+            answerSeconds = timer.takeIf { it > 0 }?.toDouble(), finale = if (format == QuizFormat.match) finale else null, partyRounds = if (format == QuizFormat.ensemble) rounds else null)))
     }
 
     val left: @Composable () -> Unit = {
@@ -361,7 +377,7 @@ private fun QuizHome(vm: PadViewModel, wide: Boolean) {
             }
             Text("Nouvelle partie", fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.White)
             LazyVerticalGrid(GridCells.Adaptive(220.dp), Modifier.heightIn(max = 520.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = false) {
-                items(QuizFormat.entries) { f ->
+                items(QuizFormat.playable) { f ->
                     Column(Modifier.clip(RoundedCornerShape(24.dp)).background(if (format == f) QuizLook.gold.copy(alpha = 0.25f) else QuizLook.glass)
                         .border(1.5.dp, if (format == f) QuizLook.gold else Color.Transparent, RoundedCornerShape(24.dp)).clickable { format = f; trim() }.padding(16.dp).heightIn(min = 120.dp)) {
                         Icon(f.icon, null, tint = QuizLook.gold)
@@ -371,9 +387,14 @@ private fun QuizHome(vm: PadViewModel, wide: Boolean) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(when { format == QuizFormat.duel -> "Les deux joueurs"; format == QuizFormat.ensemble -> "Les joueurs"; team -> "L'équipe"; else -> "Le joueur" }, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
-                if (format == QuizFormat.parcours) { Text("En équipe", color = Color.White); Spacer(Modifier.width(6.dp)); Switch(team, { team = it; trim() }) }
+                Text(when (format) { QuizFormat.match -> "Le tenant du titre et le challenger"; QuizFormat.ensemble -> "Les joueurs"; else -> "Le joueur" }, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
                 Text("  ${picked.size}/$maxPlayers", color = Color.White.copy(alpha = 0.7f))
+            }
+            if (format == QuizFormat.match) {
+                val s = stats
+                Text(if (s?.holderName == null) "Pas encore de tenant du titre : le premier choisi défend le titre."
+                    else "Tenant du titre : ${s.holderName}, ${s.holderWins ?: 0} victoire${if ((s.holderWins ?: 0) > 1) "s" else ""} · cagnotte ${points(s.holderCagnotte ?: 0)} pts",
+                    color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.singers.filter { it.isGuest != true || it.id == me }.forEach { s ->
@@ -384,10 +405,11 @@ private fun QuizHome(vm: PadViewModel, wide: Boolean) {
                         verticalAlignment = Alignment.CenterVertically) {
                         if (on) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = Color.White) else SingerDot(s, 14)
                         Text("  " + listOfNotNull(s.emoji, s.name).joinToString(" "), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        if (format == QuizFormat.match && stats?.holderSingerIDs?.contains(s.id) == true) Text(" 👑", fontSize = 18.sp)
                     }
                 }
             }
-            if (format == QuizFormat.duel || format == QuizFormat.ensemble)
+            if (format == QuizFormat.match || format == QuizFormat.ensemble)
                 Text("Chaque joueur répond sur sa propre tablette : sur les autres, touchez « C'est moi » une fois la partie lancée.", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
             if (format == QuizFormat.entrainement) {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Chercher une chanson (vide = au hasard)") }, singleLine = true)
@@ -409,19 +431,24 @@ private fun QuizHome(vm: PadViewModel, wide: Boolean) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0, 15, 30, 60).forEach { s -> FilterChip(timer == s, { timer = s }, { Text(if (s == 0) "Temps illimité" else "$s s") }) }
                 }
-                if (format == QuizFormat.parcours) Row(verticalAlignment = Alignment.CenterVertically) { Text("Quitte ou double", Modifier.weight(1f), color = Color.White); Switch(finale, { finale = it }) }
+                if (format == QuizFormat.match) Row(verticalAlignment = Alignment.CenterVertically) { Text("Finale pour le gagnant", Modifier.weight(1f), color = Color.White); Switch(finale, { finale = it }) }
                 if (format == QuizFormat.ensemble) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("$rounds manches", Modifier.weight(1f), color = Color.White)
                     IconButton({ rounds = (rounds - 1).coerceAtLeast(3) }) { Icon(Icons.Rounded.Remove, "Moins", tint = Color.White) }
                     IconButton({ rounds = (rounds + 1).coerceAtMost(20) }) { Icon(Icons.Rounded.Add, "Plus", tint = Color.White) }
                 }
                 val j = state.settings.quiz.jokers
-                Text(if (format == QuizFormat.entrainement) "Jokers illimités" else "Jokers : ${j.deuxMots} Deux mots, ${j.initiales} Initiales, ${j.reecoute} Réécoute", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+                val rp = state.settings.quiz.replaysPerSong
+                Text(when (format) {
+                    QuizFormat.entrainement -> "Jokers illimités"
+                    QuizFormat.match -> "Thèmes : $rp réécoute${if (rp > 1) "s" else ""} par chanson · finale : 1 joker Initiales"
+                    else -> "Jokers : ${j.deuxMots} Deux mots, ${j.initiales} Initiales, ${j.reecoute} Réécoute"
+                }, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
             }
             Button(::start, Modifier.fillMaxWidth().height(60.dp), enabled = canStart, colors = ButtonDefaults.buttonColors(QuizLook.gold, Color.Black)) {
                 Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Commencer", fontSize = 20.sp, fontWeight = FontWeight.Black)
             }
-            if (vm.canControlLive && !canStart) Text(if (format == QuizFormat.duel) "Choisissez deux joueurs pour le duel." else "Choisissez au moins un joueur à gauche.",
+            if (vm.canControlLive && !canStart) Text(if (format == QuizFormat.match) "Choisissez le tenant du titre et un challenger." else "Choisissez au moins un joueur à gauche.",
                 color = QuizLook.gold, style = MaterialTheme.typography.bodyMedium)
             if (!vm.canControlLive) Text("Seul un hôte peut lancer une partie.", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
             stats?.takeIf { it.games > 0 }?.let { s ->
@@ -432,6 +459,12 @@ private fun QuizHome(vm: PadViewModel, wide: Boolean) {
                     StatLine("Mots justes", "${(s.wordAccuracy * 100).toInt()} %")
                     StatLine("Plus longue série", s.streakHolder?.let { "${s.longestStreak} ($it)" } ?: "${s.longestStreak}")
                     s.favouriteThemes.firstOrNull()?.let { StatLine("Thème favori", it.name) }
+                    s.holderName?.let {
+                        StatLine("Tenant du titre", it)
+                        StatLine("Victoires", "${s.holderWins ?: 0}")
+                        StatLine("Sa cagnotte", "${points(s.holderCagnotte ?: 0)} pts")
+                    }
+                    s.cagnottes?.firstOrNull()?.takeIf { it.name != s.holderName }?.let { StatLine("Plus grosse cagnotte", "${it.name} · ${points(it.count)}") }
                 }
             }
         }
@@ -464,6 +497,7 @@ private fun PupitreMain(vm: PadViewModel, q: QuizState, playerID: String) {
                     Text("C'est à vous, ${q.player(playerID)?.name ?: ""} !", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 "board" -> ThemeChoice(vm, q, mine = true)
+                "songs" -> SongChoice(vm, q, mine = true)
                 "answer" -> AnswerPane(vm, q, playerID)
                 "finale" -> FinaleButtons(vm, q)
                 else -> MiniStage(q)
@@ -475,6 +509,7 @@ private fun PupitreMain(vm: PadViewModel, q: QuizState, playerID: String) {
 private fun QuizPhase.screen() = when (this) {
     QuizPhase.intro -> "intro"
     QuizPhase.board -> "board"
+    QuizPhase.songChoice -> "songs"
     QuizPhase.stopped, QuizPhase.answering, QuizPhase.locked, QuizPhase.suspense, QuizPhase.reveal -> "answer"
     QuizPhase.finaleOffer -> "finale"
     else -> "stage"
@@ -482,29 +517,76 @@ private fun QuizPhase.screen() = when (this) {
 
 @Composable
 private fun SpectatorMain(vm: PadViewModel, q: QuizState) {
-    if (q.phase == QuizPhase.board) ThemeChoice(vm, q, mine = vm.isHost) else MiniStage(q)
+    when (q.phase) {
+        QuizPhase.board -> ThemeChoice(vm, q, mine = vm.isHost)
+        QuizPhase.songChoice -> SongChoice(vm, q, mine = vm.isHost)
+        else -> MiniStage(q)
+    }
 }
 
 @Composable
 private fun ThemeChoice(vm: PadViewModel, q: QuizState, mine: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        if (q.format == QuizFormat.parcours && !q.practice) q.currentLevel?.let { Text("Pour $it points", color = QuizLook.gold, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-        Text(if (mine) "Choisissez un thème" else "Le joueur choisit un thème…", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
+        val who = q.player(q.currentPlayerIDs.firstOrNull())?.name ?: "Le joueur"
+        Text(if (mine) "Choisissez un thème" else "$who choisit un thème…", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
+        if (q.isMatch) Text("Plus le thème vaut de points, plus il manque de mots. Tout juste : les points ; une erreur : 0.", color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             q.themes.forEach { t ->
                 val chosen = q.chosenThemeID == t.id
                 val scale by animateFloatAsState(if (chosen) 1.05f else if (q.chosenThemeID != null) 0.92f else 1f, label = "card")
-                Column(Modifier.width(260.dp).scale(scale).graphicsLayer { alpha = if (q.chosenThemeID != null && !chosen) 0.4f else 1f }
+                Column(Modifier.width(if (q.themes.size > 3) 190.dp else 260.dp).scale(scale).graphicsLayer { alpha = if (q.chosenThemeID != null && !chosen) 0.4f else 1f }
                     .clip(RoundedCornerShape(32.dp)).background(if (chosen) QuizLook.gold.copy(alpha = 0.3f) else QuizLook.glass)
                     .border(2.dp, if (chosen) QuizLook.gold else Color.White.copy(alpha = 0.1f), RoundedCornerShape(32.dp))
                     .clickable(enabled = mine && q.chosenThemeID == null) { vm.quiz(ClientMessage.quizChooseTheme(t.id)) }.padding(28.dp).heightIn(min = 180.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(themeIcon(t.symbol), null, Modifier.size(44.dp), tint = QuizLook.gold)
+                    t.points?.let { Text("$it", fontSize = 40.sp, fontWeight = FontWeight.Black, color = QuizLook.gold) }
+                    Icon(themeIcon(t.symbol), null, Modifier.size(if (t.points == null) 44.dp else 28.dp), tint = QuizLook.gold)
                     Spacer(Modifier.height(10.dp))
-                    Text(t.name, fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.White, textAlign = TextAlign.Center)
+                    Text(t.name, fontSize = if (q.themes.size > 3) 20.sp else 26.sp, fontWeight = FontWeight.Black, color = Color.White, textAlign = TextAlign.Center)
+                    t.points?.let { matchThemeWords[it] }?.let { w -> Text(if (w.first == w.last) "${w.first} mots" else "${w.first} à ${w.last} mots", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium) }
                 }
             }
+        }
+    }
+}
+
+/** Two songs, titles shown: the player keeps one, the other is not played. */
+@Composable
+private fun SongChoice(vm: PadViewModel, q: QuizState, mine: Boolean) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        val who = q.player(q.currentPlayerIDs.firstOrNull())?.name ?: "Le joueur"
+        q.themes.firstOrNull { it.id == q.chosenThemeID }?.let { Text("${it.name} · ${it.points ?: 0} points", color = QuizLook.gold, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+            ?: if (q.stage == QuizMatchStage.finale) Text("La finale", color = QuizLook.gold, fontSize = 22.sp, fontWeight = FontWeight.Bold) else Unit
+        Text(if (mine) "Choisissez votre chanson" else "$who choisit sa chanson…", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
+        Spacer(Modifier.height(20.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            q.songChoices.orEmpty().forEach { song ->
+                Column(Modifier.width(300.dp).clip(RoundedCornerShape(32.dp)).background(QuizLook.glass).border(2.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(32.dp))
+                    .clickable(enabled = mine) { vm.quiz(ClientMessage.quizChooseSong(song.id)) }.padding(28.dp).heightIn(min = 180.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Rounded.MusicNote, null, Modifier.size(40.dp), tint = QuizLook.gold)
+                    Text(song.title, fontSize = 24.sp, fontWeight = FontWeight.Black, color = Color.White, textAlign = TextAlign.Center, maxLines = 3)
+                    Text(song.artist, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Shared song: the player waiting for their turn sees and hears nothing of it. */
+@Composable
+private fun IsolatedScreen(vm: PadViewModel, q: QuizState, playerID: String) {
+    LaunchedEffect(q.gameID, playerID) { vm.quizMicOff() }
+    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.9f)).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Rounded.VisibilityOff, null, Modifier.size(96.dp), tint = QuizLook.gold)
+        Spacer(Modifier.height(20.dp))
+        Text("Vous êtes isolé, ne regardez pas", fontSize = 40.sp, fontWeight = FontWeight.Black, color = Color.White, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        Text("${q.player(playerID)?.name.orEmpty()} chantera la même chanson juste après.\nTournez-vous et attendez votre tour.", color = Color.White.copy(alpha = 0.8f), fontSize = 20.sp, textAlign = TextAlign.Center)
+        if (vm.isHost) {
+            Spacer(Modifier.height(28.dp))
+            OutlinedButton({ vm.quiz(ClientMessage.quizControl(if (q.paused) QuizCommand.resume else QuizCommand.pause)) }) { Text(if (q.paused) "Reprendre" else "Pause", color = Color.White) }
         }
     }
 }
@@ -535,14 +617,40 @@ private fun MiniStage(q: QuizState) {
             } else lines.getOrNull(i + 1)?.let { Text(it.text, color = Color.White.copy(alpha = 0.5f), fontSize = 18.sp, textAlign = TextAlign.Center) }
         } else if (q.phase == QuizPhase.outcome) {
             val ids = if (q.format == QuizFormat.ensemble) q.players.map { it.id } else q.currentPlayerIDs
-            val win = ids.any { id -> q.verdicts?.get(id)?.let { v -> v.isNotEmpty() && v.all { it } } == true }
-            Text(if (win) "C'est la suite !" else "Pas tout à fait…", fontSize = 34.sp, fontWeight = FontWeight.Black, color = if (win) QuizLook.gold else Color.White)
-            q.expectedWords?.let { Text(it.joinToString(" "), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center) }
+            val bell = q.bellRang == true
+            val win = bell || ids.any { id -> q.verdicts?.get(id)?.let { v -> v.isNotEmpty() && v.all { it } } == true }
+            val who = q.player(q.currentPlayerIDs.firstOrNull())?.name.orEmpty()
+            val head = when {
+                bell -> "$who passe devant !"
+                q.stage == QuizMatchStage.common -> if (win) "Ligne juste !" else "Arrêt sur ce mot"
+                q.stage == QuizMatchStage.finale -> if (win) "Palier franchi !" else "La finale s'arrête là"
+                else -> if (win) "C'est la suite !" else "Pas tout à fait…"
+            }
+            Text(head, fontSize = 34.sp, fontWeight = FontWeight.Black, color = if (win) QuizLook.gold else Color.White)
+            // Every slot stays with its verdict under the result, so the last word is seen too.
+            val shownSlots = q.blank != null && q.format != QuizFormat.ensemble
+            if (shownSlots) q.currentPlayerIDs.firstOrNull()?.let { Slots(q, q.blank!!, it, editable = false) {} }
+            else q.expectedWords?.let { Text(it.joinToString(" "), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center) }
+            if (q.stage == QuizMatchStage.finale) Text("Cagnotte : ${points(q.finaleSecured ?: 0)} pts", color = QuizLook.gold, fontWeight = FontWeight.Black, fontSize = 24.sp)
             q.roundPoints?.forEach { (id, p) -> if (p != 0) Text("${q.player(id)?.name} ${if (p > 0) "+$p" else "$p"}", color = if (p > 0) QuizLook.gold else QuizLook.wrong, fontWeight = FontWeight.Bold, fontSize = 22.sp) }
         } else if (q.blank != null && q.phase in listOf(QuizPhase.stopped, QuizPhase.answering, QuizPhase.locked, QuizPhase.suspense, QuizPhase.reveal)) {
             if (q.format == QuizFormat.ensemble) EnsembleRows(q) else q.currentPlayerIDs.firstOrNull()?.let { Slots(q, q.blank, it, editable = false) {} }
-        } else if (q.phase == QuizPhase.duelNext) {
-            q.duelWords?.let { Text("Prochaine manche : $it mots", fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.White) }
+        } else if (q.phase == QuizPhase.roundIntro) {
+            Text((q.stage?.title ?: "La suite").uppercase(), color = QuizLook.gold, fontWeight = FontWeight.Black, fontSize = 22.sp, letterSpacing = 3.sp)
+            val singer = q.player(q.currentPlayerIDs.firstOrNull())
+            if (q.stage == QuizMatchStage.finale) {
+                singer?.let { Text("${it.name} joue la finale", fontSize = 32.sp, fontWeight = FontWeight.Black, color = Color.White) }
+                q.title?.let { Text(it, color = QuizLook.gold, fontWeight = FontWeight.Bold, fontSize = 22.sp) }
+                Text("Cinq paliers : 1 000, 2 000, 5 000, 10 000, 20 000 points sur la cagnotte", color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center)
+            } else {
+                singer?.let { Text("${it.name} chante", fontSize = 32.sp, fontWeight = FontWeight.Black, color = hexColor(it.colorHex)) }
+                q.isolatedIDs?.mapNotNull { q.player(it)?.name }?.takeIf { it.isNotEmpty() }?.let { Text("${it.joinToString(", ")} est isolé, sans paroles ni musique", color = Color.White, fontWeight = FontWeight.Bold) }
+                Text("Chaque mot juste à la suite rapporte 1 point. Au premier mot faux, le tour s'arrête.", color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center)
+            }
+        }
+        if (q.stage == QuizMatchStage.finale && q.phase != QuizPhase.outcome && q.phase != QuizPhase.roundIntro) {
+            Spacer(Modifier.height(10.dp))
+            Text("Palier ${minOf((q.finaleStep ?: 0) + 1, 5)} · ${points(q.finaleStake ?: 0)} pts · sécurisés : ${points(q.finaleSecured ?: 0)}", color = QuizLook.gold, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(20.dp))
         Scoreboard(q)
@@ -580,15 +688,17 @@ private fun EnsembleRows(q: QuizState) {
 @Composable
 private fun Scoreboard(q: QuizState) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-        q.players.forEach { p ->
+        (if (q.isMatch) q.matchPlayers else q.players).forEach { p ->
             val active = p.id in q.currentPlayerIDs && q.format != QuizFormat.ensemble
             Row(Modifier.clip(RoundedCornerShape(50)).background(hexColor(p.colorHex).copy(alpha = if (active) 0.3f else 0.1f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(hexColor(p.colorHex)))
+                if (q.isMatch && p.id == q.holderID) Text(" 👑")
                 Text("  ${p.name}", color = Color.White, fontWeight = if (active) FontWeight.Black else FontWeight.SemiBold)
                 if (!q.practice) Text("  ${q.scores[p.id] ?: 0}", color = Color.White)
+                if (q.isIsolated(p.id)) Icon(Icons.Rounded.VisibilityOff, "isolé", Modifier.padding(start = 6.dp).size(16.dp), tint = Color.White.copy(alpha = 0.7f))
             }
         }
-        q.champion?.takeIf { q.format == QuizFormat.duel && it.streak > 0 }?.let { Text("👑 ${it.streak}", color = QuizLook.gold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp)) }
+        if (q.stage == QuizMatchStage.finale) Text("Cagnotte ${points(q.finaleSecured ?: 0)} pts", color = QuizLook.gold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
     }
 }
 
@@ -601,7 +711,7 @@ private fun Slots(q: QuizState, blank: QuizBlank, playerID: String?, editable: B
         repeat(blank.wordCount) { i ->
             val hint = blank.hints.firstOrNull { it.index == i }
             val word = if (hint?.kind == "word") hint.text else words.getOrNull(i).orEmpty()
-            val flipped = verdicts != null && i < q.revealedCount
+            val flipped = slotFlipped(q, playerID, i)
             val right = verdicts?.getOrNull(i) == true
             val flip by animateFloatAsState(if (flipped) 180f else 0f, tween(450), label = "flip")
             val letters = blank.letterCounts.getOrNull(i) ?: 4
@@ -674,13 +784,16 @@ private fun AnswerPane(vm: PadViewModel, q: QuizState, playerID: String) {
 
 @Composable
 private fun FinaleButtons(vm: PadViewModel, q: QuizState) {
-    val score = q.scores[q.currentPlayerIDs.firstOrNull()] ?: 0
+    val secured = q.finaleSecured ?: 0
+    val stake = q.finaleStake ?: 0
+    val double = q.doubleStep
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(16.dp)) {
-        Text("Quitte ou double ?", fontSize = 36.sp, fontWeight = FontWeight.Black, color = QuizLook.gold)
-        Text("Une dernière chanson, le blanc le plus long. Juste : ${score * 2} points et le titre de Légende. Faux : ${score / 2} points.", color = Color.White, textAlign = TextAlign.Center)
+        Text(if (double) "Quitte ou double ?" else "Je m'arrête ou je continue ?", fontSize = 36.sp, fontWeight = FontWeight.Black, color = QuizLook.gold, textAlign = TextAlign.Center)
+        Text(if (double) "Un dernier blanc : juste, la cagnotte double (${points(stake)} pts). Une erreur : la finale ne rapporte rien."
+            else "Vous avez ${points(secured)} pts sécurisés. Palier suivant : ${points(stake)} pts. Une erreur : vous gardez ${points(secured)} pts.", color = Color.White, textAlign = TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            OutlinedButton({ vm.quiz(ClientMessage.quizFinale(false)) }, Modifier.height(60.dp)) { Text("Je m'arrête ($score)", fontWeight = FontWeight.Bold) }
-            Button({ vm.quiz(ClientMessage.quizFinale(true)) }, Modifier.height(60.dp), colors = ButtonDefaults.buttonColors(QuizLook.gold, Color.Black)) { Text("Quitte ou double", fontWeight = FontWeight.Black) }
+            OutlinedButton({ vm.quiz(ClientMessage.quizFinale(false)) }, Modifier.height(60.dp)) { Text("Je m'arrête (${points(secured)})", fontWeight = FontWeight.Bold) }
+            Button({ vm.quiz(ClientMessage.quizFinale(true)) }, Modifier.height(60.dp), colors = ButtonDefaults.buttonColors(QuizLook.gold, Color.Black)) { Text(if (double) "Quitte ou double" else "Je continue", fontWeight = FontWeight.Black) }
         }
     }
 }
@@ -694,10 +807,11 @@ private fun SideColumn(vm: PadViewModel, q: QuizState, playerID: String?) {
         else {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(QuizLook.glass).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${q.format.title} · ${q.phase.title}", fontWeight = FontWeight.Bold, color = Color.White)
-                q.players.forEach { p ->
+                (if (q.isMatch) q.matchPlayers else q.players).forEach { p ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(12.dp).clip(CircleShape).background(hexColor(p.colorHex)))
-                        Text("  ${p.name}", Modifier.weight(1f), color = Color.White, fontWeight = if (p.id in q.currentPlayerIDs) FontWeight.Black else FontWeight.Normal)
+                        Text("  ${if (q.isMatch && p.id == q.holderID) "👑 " else ""}${p.name}", Modifier.weight(1f), color = Color.White, fontWeight = if (p.id in q.currentPlayerIDs) FontWeight.Black else FontWeight.Normal)
+                        if (q.isIsolated(p.id)) Icon(Icons.Rounded.VisibilityOff, "isolé", Modifier.size(16.dp), tint = Color.White.copy(alpha = 0.7f))
                         if (q.guesses[p.id]?.locked == true) Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp), tint = QuizLook.gold)
                         if (!q.practice) Text(" ${q.scores[p.id] ?: 0}", color = Color.White, fontWeight = FontWeight.Bold)
                     }
@@ -723,12 +837,15 @@ private fun PlayerTools(vm: PadViewModel, q: QuizState, playerID: String) {
     GlassRow(hexColor(p.colorHex).copy(alpha = 0.2f)) {
         Box(Modifier.size(14.dp).clip(CircleShape).background(hexColor(p.colorHex)))
         Text("  ${p.name}", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
-        if (!q.practice) Text("${q.scores[p.id] ?: 0}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp)
+        if (q.stage == QuizMatchStage.finale) Text("${points(q.finaleSecured ?: 0)} pts", color = QuizLook.gold, fontWeight = FontWeight.Black, fontSize = 20.sp)
+        else if (!q.practice) Text("${q.scores[p.id] ?: 0}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp)
     }
-    if (q.blank == null || q.phase in listOf(QuizPhase.board, QuizPhase.intro, QuizPhase.finaleOffer)) return
+    if (q.blank == null || q.phase in listOf(QuizPhase.board, QuizPhase.intro, QuizPhase.finaleOffer, QuizPhase.songChoice, QuizPhase.roundIntro)) return
     val left = q.jokersLeft[playerID] ?: QuizJokerCounts.none
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuizJokerKind.entries.forEach { k ->
+    // The match gives only some jokers (replays in the themes, initials in the finale): the others are not shown.
+    val kinds = QuizJokerKind.entries.filter { k -> !q.isMatch || left[k] > 0 || (q.stage == QuizMatchStage.finale && k == QuizJokerKind.initiales) || (q.stage == QuizMatchStage.themes && k == QuizJokerKind.reecoute) }
+    if (kinds.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        kinds.forEach { k ->
             val n = left[k]
             val enabled = n > 0 && open
             Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(QuizLook.glass).clickable(enabled = enabled) { vm.quiz(ClientMessage.quizJoker(k, playerID)) }
@@ -770,7 +887,7 @@ private fun HoldToLock(hold: Boolean, locked: Boolean, action: () -> Unit) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fill.value).align(Alignment.CenterStart).background(Color.White.copy(alpha = 0.35f)))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(if (locked) Icons.Rounded.Lock else Icons.Rounded.Verified, null, tint = Color.Black)
-            Text(if (locked) "  Validé" else "  Je valide", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 22.sp)
+            Text(if (locked) "  Validé" else "  Je valide mes paroles", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 22.sp)
         }
     }
 }
@@ -838,22 +955,16 @@ private fun QuizPostGame(vm: PadViewModel, q: QuizState, wide: Boolean, newGame:
                     if (!q.practice) Text("$score", color = Color.White, fontWeight = FontWeight.Black, fontSize = 32.sp)
                 }
             }
-            if (q.format == QuizFormat.parcours) GlassRow {
-                q.ladder.forEach { r ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(when (r.right) { true -> Icons.Rounded.CheckCircle; false -> Icons.Rounded.Cancel; null -> Icons.Rounded.RadioButtonUnchecked }, null,
-                            tint = when (r.right) { true -> QuizLook.right; false -> QuizLook.wrong; null -> Color.White.copy(alpha = 0.4f) })
-                        Text("${r.level}", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                        r.theme?.let { Text(it, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    }
+            if (q.isMatch) q.champion?.let { c ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(QuizLook.gold.copy(alpha = 0.15f)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("👑 ${c.name} : tenant du titre, ${c.streak} victoire${if (c.streak > 1) "s" else ""}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                    if (q.stage == QuizMatchStage.finale) Text("Finale : ${points(q.finaleSecured ?: 0)} pts gagnés", color = QuizLook.gold, fontWeight = FontWeight.Bold)
+                    Text("Cagnotte : ${points(c.cagnotte ?: 0)} pts", color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.Bold)
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(newGame, Modifier.height(60.dp), colors = ButtonDefaults.buttonColors(QuizLook.gold, Color.Black)) {
                     Icon(Icons.Rounded.Replay, null); Text("  Nouvelle partie", fontWeight = FontWeight.Black, fontSize = 18.sp)
-                }
-                if (q.challengeAvailable == true && vm.canControlLive) OutlinedButton({ vm.quiz(ClientMessage.quizControl(QuizCommand.next)) }, Modifier.height(60.dp)) {
-                    Icon(Icons.Rounded.EmojiEvents, null); Text("  Défier le tenant du titre", fontSize = 18.sp)
                 }
                 if (vm.canControlLive) OutlinedButton({ vm.setMode(AppMode.karaoke) }, Modifier.height(60.dp)) {
                     Icon(Icons.Rounded.Mic, null); Text("  Revenir au karaoké", fontSize = 18.sp)

@@ -16,7 +16,20 @@ class QuizContractTest {
         assertEquals(AppMode.quiz, s.effectiveMode)
         val q = s.quiz!!
         assertEquals(QuizPhase.reveal, q.phase)
-        assertEquals(QuizFormat.duel, q.format)
+        assertEquals(QuizFormat.match, q.format)
+        assertEquals(QuizMatchStage.common, q.stage)
+        assertEquals("a", q.holderID)
+        assertEquals(listOf("b"), q.isolatedIDs)
+        assertTrue(q.isIsolated("b"))
+        assertEquals(listOf(5, 6, 4), q.segmentWords)
+        assertEquals(true, q.bellRang)
+        assertEquals(2000, q.finaleSecured)
+        assertEquals(null, q.finaleStake)
+        assertEquals(5000, q.copy(stage = QuizMatchStage.finale).finaleStake)
+        assertEquals(30, q.themes.first().points)
+        assertEquals(5000, q.champion?.cagnotte)
+        assertEquals("Autre", q.songChoices?.first()?.title)
+        assertEquals(listOf("a", "b"), q.matchPlayers.map { it.id })
         assertEquals("pad-1", q.player("a")?.padID)
         assertEquals("usb-1", q.player("b")?.micSourceID)
         assertEquals(listOf(true, true, false), q.verdicts?.get("a"))
@@ -29,8 +42,16 @@ class QuizContractTest {
         assertEquals(2, q.champion?.streak)
         assertEquals("fr-FR", q.recognition?.locale)
         assertEquals(1, q.lines?.size)
-        assertEquals(true, q.challengeAvailable)
         assertEquals(q, json.decodeFromString<QuizState>(json.encodeToString(QuizState.serializer(), q)))
+    }
+
+    /** The last missing word used to vanish with the result: every revealed slot, the last included, keeps its verdict. */
+    @Test fun lastRevealedWordKeepsItsVerdict() {
+        val base = json.decodeFromString<LiveState>(fixture("quiz_state.json")).quiz!!
+        val q = base.copy(revealedCount = 3, phase = QuizPhase.outcome)
+        assertTrue(io.github.yohann69.sing.ui.slotFlipped(q, "a", 2))
+        assertTrue(!io.github.yohann69.sing.ui.slotFlipped(base.copy(revealedCount = 2), "a", 2))
+        assertTrue(!io.github.yohann69.sing.ui.slotFlipped(q.copy(verdicts = null), "a", 0))
     }
 
     @Test fun olderMacsStayInKaraoke() {
@@ -48,6 +69,8 @@ class QuizContractTest {
         assertEquals(listOf(10, 20, 30), s.quiz.levels)
         assertEquals(false, s.system.askModeAtLaunch)
         assertEquals("quiz", s.system.lastMode)
+        assertEquals(2, s.quiz.replaysPerSong)
+        assertEquals(true, s.quiz.doubleOrNothing)
         assertEquals(s, json.decodeFromString<SingSettings>(json.encodeToString(SingSettings.serializer(), s)))
         val partial = json.decodeFromString<QuizSettings>("""{"strictness":"lenient","jokers":{"deuxMots":2}}""")
         assertEquals(QuizSettings(strictness = QuizStrictness.lenient, jokers = QuizJokerCounts(deuxMots = 2)), partial)
@@ -57,7 +80,9 @@ class QuizContractTest {
         val st = json.decodeFromString<QuizStats>(fixture("quiz_stats.json"))
         assertEquals(3, st.games)
         assertEquals("Amour", st.favouriteThemes.first().name)
-        assertEquals(QuizFormat.parcours, st.recent.first().format)
+        assertEquals(QuizFormat.match, st.recent.first().format)
+        // A Mac before 0.5.10 may still send the old formats.
+        assertEquals(QuizFormat.parcours, json.decodeFromString<QuizFormat>("\"parcours\""))
         assertEquals(5.5, st.averageSecondsToLock)
         val m = ServerMessage.parse(fixture("quiz_transcript.json"))
         assertTrue(m is ServerMessage.Transcript)
@@ -66,11 +91,13 @@ class QuizContractTest {
 
     @Test fun clientMessages() {
         val ana = QuizPlayer("a", "Ana", null, "#FFB547", listOf(1), "pad-1")
+        val bob = QuizPlayer("b", "Bob", null, "#7BE07B", listOf(2))
         assertEquals("""{"type":"setMode","data":{"mode":"quiz"}}""", ClientMessage.setMode(AppMode.quiz))
-        assertEquals("""{"type":"quizStart","data":{"format":"parcours","players":[{"id":"a","name":"Ana","colorHex":"#FFB547","singerIDs":[1],"padID":"pad-1"}],"strictness":"lenient","answerSeconds":30.0,"finale":true}}""",
-            ClientMessage.quizStart(QuizSetup(QuizFormat.parcours, listOf(ana), strictness = QuizStrictness.lenient, answerSeconds = 30.0, finale = true)))
+        assertEquals("""{"type":"quizStart","data":{"format":"match","players":[{"id":"a","name":"Ana","colorHex":"#FFB547","singerIDs":[1],"padID":"pad-1"},{"id":"b","name":"Bob","colorHex":"#7BE07B","singerIDs":[2]}],"strictness":"lenient","answerSeconds":30.0,"finale":true}}""",
+            ClientMessage.quizStart(QuizSetup(QuizFormat.match, listOf(ana, bob), strictness = QuizStrictness.lenient, answerSeconds = 30.0, finale = true)))
         assertEquals("""{"type":"quizResume","data":{}}""", ClientMessage.quizResume())
         assertEquals("""{"type":"quizChooseTheme","data":{"themeID":"t1"}}""", ClientMessage.quizChooseTheme("t1"))
+        assertEquals("""{"type":"quizChooseTheme","data":{"themeID":"song-42"}}""", ClientMessage.quizChooseSong(42))
         assertEquals("""{"type":"quizGuess","data":{"words":["je","t'aime"],"playerID":"a"}}""", ClientMessage.quizGuess(listOf("je", "t'aime"), "a"))
         assertEquals("""{"type":"quizEditWord","data":{"index":1,"text":"fort","playerID":"a"}}""", ClientMessage.quizEditWord(1, "fort", "a"))
         assertEquals("""{"type":"quizResing","data":{"playerID":"a"}}""", ClientMessage.quizResing("a"))

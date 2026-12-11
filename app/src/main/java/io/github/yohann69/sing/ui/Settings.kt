@@ -331,8 +331,8 @@ private fun LazyListScope.quizSection(vm: PadViewModel) {
                     FilterChip(q.levels == lv, { set { it.copy(levels = lv) } }, { Text(label) })
                 }
             }
-            Toggle("Quitte ou double à la fin", q.finale) { v -> set { it.copy(finale = v) } }
-            Toggle("Défi du tenant du titre après un Parcours", q.championChallenge) { v -> set { it.copy(championChallenge = v) } }
+            Toggle("Finale pour le gagnant du Match", q.finale) { v -> set { it.copy(finale = v) } }
+            Toggle("Quitte ou double après le dernier palier", q.doubleOrNothing) { v -> set { it.copy(doubleOrNothing = v) } }
             Toggle("Points partiels (mots justes)", q.partialPoints) { v -> set { it.copy(partialPoints = v) } }
             SliderRow("Manches de Tous ensemble", q.partyRounds.toDouble(), 3.0..20.0) { v -> set { it.copy(partyRounds = v.roundToInt()) } }
             Header("Réponses")

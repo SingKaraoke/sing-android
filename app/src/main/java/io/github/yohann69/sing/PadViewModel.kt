@@ -143,6 +143,9 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         if (!_phoneMicOn.value && q.player(playerID)?.micSourceID == null && q.recognition?.typingOnly != true) togglePhoneMic()
     }
 
+    /** Isolated during the shared song: this device hears nothing. */
+    fun quizMicOff() { if (_phoneMicOn.value) togglePhoneMic() }
+
     fun quiz(message: String) { client?.send(message) }
     fun setMode(mode: AppMode) = quiz(ClientMessage.setMode(mode))
     suspend fun quizStats(): QuizStats? = runCatching { client?.quizStats() }.getOrNull()
