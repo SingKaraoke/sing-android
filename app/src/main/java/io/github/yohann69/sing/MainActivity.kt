@@ -1,5 +1,7 @@
 package io.github.yohann69.sing
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
@@ -27,7 +29,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
             LaunchedEffect(Unit) { if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-            SingTheme { App(vm, ::scan) }
+            SingTheme {
+                App(vm, ::scan)
+                LocalNetworkGate(vm)
+            }
         }
     }
 
@@ -60,3 +65,45 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+
+
+/** Android 17 blocks the Wi-Fi to the Mac until the local network permission is given: explain, ask, and offer a retry. */
+@androidx.compose.runtime.Composable
+private fun LocalNetworkGate(vm: PadViewModel) {
+    if (android.os.Build.VERSION.SDK_INT < 37) return
+    val perm = "android.permission.ACCESS_LOCAL_NETWORK"
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun granted() = androidx.core.content.ContextCompat.checkSelfPermission(ctx, perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var ok by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(granted()) }
+    var refused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { yes ->
+        ok = yes; refused = !yes
+        if (yes) vm.connect()
+    }
+    // Back from the settings: check again.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && !ok && granted()) { ok = true; vm.connect() }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    if (ok) return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = {},
+        title = { androidx.compose.material3.Text("Accès au réseau local") },
+        text = {
+            androidx.compose.material3.Text(if (!refused) "Sing! se connecte au Mac par le Wi-Fi de la maison. Android demande votre accord pour l'accès au réseau local : sans lui, la tablette ne trouve pas le Mac."
+                else "Sans l'accès au réseau local, la tablette ne peut pas joindre le Mac. Réessayez, ou ouvrez les réglages de l'application et autorisez « Appareils à proximité ».")
+        },
+        confirmButton = {
+            androidx.compose.material3.Button({ ask.launch(perm) }) { androidx.compose.material3.Text(if (refused) "Réessayer" else "Autoriser") }
+        },
+        dismissButton = {
+            if (refused) androidx.compose.material3.TextButton({
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null)))
+            }) { androidx.compose.material3.Text("Ouvrir les réglages") }
+        },
+    )
+}
