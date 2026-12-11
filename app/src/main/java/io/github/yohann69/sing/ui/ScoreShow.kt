@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +66,7 @@ object ScoreShow {
     }
 
     val gold = Color(0xFFFFC145)
+    val vivid = listOf(0xFFFFC145, 0xFFFF7A3D, 0xFF7BE07B, 0xFFB28DFF, 0xFFFFE45C, 0xFFC6F06B).map { Color(it) }
 
     fun appear(t: Double, at: Double, over: Double = 0.7) = ((t - at) / over).coerceIn(0.0, 1.0)
     fun easeOut(x: Double) = 1 - (1 - x.coerceIn(0.0, 1.0)).pow(3)
@@ -107,13 +110,14 @@ fun ScoreShowEffects(t: Double, key: String, tier: ScoreShow.Tier, colors: List<
     val rnd = remember(key) { ShowRandom(key) }
     val s = LocalDensity.current.density * 0.7f
     Canvas(modifier.fillMaxSize()) {
-        ShowPainter(this, t, rnd, tier, colors.ifEmpty { listOf(Color.White) }, confetti, s.toDouble(), Offset(size.width * focus.x, size.height * focus.y)).paint()
+        val base = colors.ifEmpty { listOf(Color.White) }
+        ShowPainter(this, t, rnd, tier, base, base + ScoreShow.vivid, confetti, s.toDouble(), Offset(size.width * focus.x, size.height * focus.y)).paint()
     }
 }
 
 /** Same formulas as ShowPainter in ScoreShow.swift. */
 private class ShowPainter(
-    val d: DrawScope, val t: Double, val rnd: ShowRandom, val tier: ScoreShow.Tier, val colors: List<Color>,
+    val d: DrawScope, val t: Double, val rnd: ShowRandom, val tier: ScoreShow.Tier, val colors: List<Color>, val hues: List<Color>,
     val confetti: Boolean, val s: Double, val c: Offset,
 ) {
     val w = d.size.width.toDouble()
@@ -123,6 +127,7 @@ private class ShowPainter(
     val cx = c.x.toDouble()
     val cy = c.y.toDouble()
     fun color(i: Int) = colors[abs(i) % colors.size]
+    fun hue(i: Int) = hues[abs(i) % hues.size]
     fun pt(x: Double, y: Double) = Offset(x.toFloat(), y.toFloat())
     private fun kick(at: Double): Double { val x = t - at; return if (x > 0) exp(-x * 7) else 0.0 }
     private val settle get() = max(0.0, 1 - (t - (ScoreShow.STAMP + 1.5)) / 1.5)
@@ -145,10 +150,13 @@ private class ShowPainter(
 
     fun paint() {
         vignette()
+        nebula()
         halo()
+        if (t < ScoreShow.BURST + 0.4) warp()
         beams()
         if (t < ScoreShow.BURST + 0.2) { converge(); core() }
         rays()
+        orbits()
         shockwaves(ScoreShow.BURST, 3, Color.White)
         sparks(ScoreShow.BURST, if (tier == ScoreShow.Tier.Gentle) 160 else 260, 1, 1500.0)
         glitter()
@@ -162,6 +170,72 @@ private class ShowPainter(
         if (tier == ScoreShow.Tier.Legend) goldRain()
         if (confetti && tier != ScoreShow.Tier.Gentle) confettiCannons()
         flash()
+    }
+
+    private fun nebula() {
+        val al = min(1.0, t) * (0.16 + 0.14 * settle)
+        if (al <= 0) return
+        for (i in 0 until 6) {
+            val ang = rnd(i, 101) * PI * 2 + t * (0.05 + 0.05 * rnd(i, 102)) * (if (i % 2 == 0) 1 else -1)
+            val dist = diag * (0.12 + 0.22 * rnd(i, 103))
+            val at = pt(cx + cos(ang) * dist * 1.3, cy + sin(ang) * dist * 0.7)
+            val r = diag * (0.22 + 0.16 * rnd(i, 104))
+            val col = hue(i + 1)
+            glow(at, r, listOf(col.copy(alpha = a(al)), col.copy(alpha = a(al * 0.4)), Color.Transparent))
+        }
+    }
+
+    private fun warp() {
+        val fade = min(1.0, t / 0.4) * (if (t > ScoreShow.BURST) max(0.0, 1 - (t - ScoreShow.BURST) / 0.4) else 1.0)
+        if (fade <= 0) return
+        val depth = 3000 * s
+        val speed = (900 + 2600 * ScoreShow.easeOut(t / ScoreShow.BURST)) * s
+        for (i in 0 until 180) {
+            val x0 = (rnd(i, 111) * 2 - 1) * w * 0.9
+            val y0 = (rnd(i, 112) * 2 - 1) * h * 0.9
+            fun at(time: Double): Pair<Offset, Double> {
+                var z = (rnd(i, 113) * depth - time * speed) % depth
+                if (z < 0) z += depth
+                val k = focal / (focal * 0.4 + z)
+                return pt(cx + x0 * k * 0.5, cy + y0 * k * 0.5) to k
+            }
+            val (head, k) = at(t)
+            val (tail, k2) = at(t - 0.035)
+            if (k2 >= k) continue
+            val wd = (0.8 + 1.6 * rnd(i, 114)) * s * min(3.0, k)
+            val al = fade * min(1.0, k * 0.6)
+            val col = hue(i)
+            line(tail, head, Brush.linearGradient(listOf(col.copy(alpha = 0f), col.copy(alpha = a(al)), Color.White.copy(alpha = a(al))), tail, head), wd)
+        }
+    }
+
+    private fun orbits() {
+        if (t <= ScoreShow.BURST || settle <= 0) return
+        val grow = ScoreShow.easeOut((t - ScoreShow.BURST) / 0.9)
+        val rings = when (tier) { ScoreShow.Tier.Legend -> 3; ScoreShow.Tier.Gentle -> 1; else -> 2 }
+        for (ring in 0 until rings) {
+            val radius = (300 + 70 * ring) * s * (0.4 + 0.6 * grow)
+            val tilt = 1.15 + 0.25 * ring
+            val yaw = ring * 1.1
+            val spin = t * (0.9 - 0.25 * ring) * (if (ring % 2 == 0) 1 else -1)
+            val n = 70
+            for (j in 0 until n) {
+                val ang = j.toDouble() / n * PI * 2 + spin
+                val x = cos(ang) * radius
+                val y0 = sin(ang) * radius
+                val y = y0 * cos(tilt)
+                val z = y0 * sin(tilt)
+                val xr = x * cos(yaw) - y * sin(yaw)
+                val yr = x * sin(yaw) + y * cos(yaw)
+                val (at, k) = project(xr, yr, z)
+                val front = 0.25 + 0.75 * (1 - (z / radius + 1) / 2)
+                val r = (1.6 + 2.4 * front) * s * k
+                val col = if (tier == ScoreShow.Tier.Legend && ring == 0) ScoreShow.gold else hue(ring * 3 + j / 12)
+                val al = front * settle * min(1.0, grow * 1.5)
+                glow(at, r * 3, listOf(col.copy(alpha = a(al * 0.5)), Color.Transparent))
+                dot(at, r, Color.White.copy(alpha = a(al * 0.9)))
+            }
+        }
     }
 
     private fun vignette() {
@@ -195,7 +269,7 @@ private class ShowPainter(
                     close()
                 }
                 val al = (if (layer == 0) 0.12 else 0.22) * fadeIn * fadeOut * pulse
-                val col = if (layer == 0) color(i) else Color.White
+                val col = if (layer == 0) hue(i) else Color.White
                 d.drawPath(path, Brush.radialGradient(listOf(col.copy(alpha = a(al)), col.copy(alpha = a(al * 0.35)), Color.Transparent), o, (diag * 0.9).toFloat()), blendMode = BlendMode.Plus)
             }
             for (k in 0 until 14) {
@@ -220,7 +294,7 @@ private class ShowPainter(
             if (p >= 1) continue
             val tail = at(t - 0.08).first
             val wd = (1.2 + 2.2 * rnd(i, 5)) * s * (0.6 + p)
-            line(tail, head, SolidColor(color(i).copy(alpha = a(0.35 * (0.3 + p)))), wd * 4)
+            line(tail, head, SolidColor(hue(i).copy(alpha = a(0.35 * (0.3 + p)))), wd * 4)
             line(tail, head, Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.95f)), tail, head), wd)
         }
     }
@@ -253,7 +327,7 @@ private class ShowPainter(
             val f = k * 0.45
             val at = pt(cx + (w / 2 - cx) * f * 2, cy + (h / 2 - cy) * f * 2 + k * 30 * s)
             val r = (24 + 30 * k) * s
-            d.drawCircle(Brush.radialGradient(0.6f to color(k).copy(alpha = a(al * 0.18)), 0.8f to color(k).copy(alpha = a(al * 0.08)), 1f to Color.Transparent, center = at, radius = r.toFloat()),
+            d.drawCircle(Brush.radialGradient(0.6f to hue(k).copy(alpha = a(al * 0.18)), 0.8f to hue(k).copy(alpha = a(al * 0.08)), 1f to Color.Transparent, center = at, radius = r.toFloat()),
                 r.toFloat(), at, blendMode = BlendMode.Plus)
         }
     }
@@ -284,7 +358,7 @@ private class ShowPainter(
                 lineTo((cx + cos(ang + wd) * len).toFloat(), (cy + sin(ang + wd) * len).toFloat())
                 close()
             }
-            val col = if (tier == ScoreShow.Tier.Legend) ScoreShow.gold else color(i)
+            val col = if (tier == ScoreShow.Tier.Legend) ScoreShow.gold else hue(i)
             d.drawPath(path, Brush.radialGradient(listOf(col.copy(alpha = a(al)), Color.Transparent), c, len.toFloat()), blendMode = BlendMode.Plus)
         }
     }
@@ -298,8 +372,9 @@ private class ShowPainter(
             val wd = (16 - k * 4) * s * (1 - x / 1.4) + 1
             val tl = pt(cx - r, cy - r * 0.92)
             val sz = Size((r * 2).toFloat(), (r * 1.84).toFloat())
-            d.drawOval(col.copy(alpha = a(al * 0.35)), tl, sz, style = Stroke((wd * 3).toFloat()), blendMode = BlendMode.Plus)
-            d.drawOval(col.copy(alpha = a(al)), tl, sz, style = Stroke(wd.toFloat()), blendMode = BlendMode.Plus)
+            val ring = if (k == 0) col else hue(k * 2 + 1)
+            d.drawOval(ring.copy(alpha = a(al * 0.35)), tl, sz, style = Stroke((wd * 3).toFloat()), blendMode = BlendMode.Plus)
+            d.drawOval(ring.copy(alpha = a(al)), tl, sz, style = Stroke(wd.toFloat()), blendMode = BlendMode.Plus)
         }
     }
 
@@ -322,7 +397,7 @@ private class ShowPainter(
             val tail = pos(x - 0.05).first
             val fade = (1 - x / life).pow(1.3) * min(1.0, 0.35 + 0.65 * k)
             val wd = (1.4 + 2.4 * rnd(i, id * 10 + 4)) * s * k
-            val col = if (tier == ScoreShow.Tier.Legend && i % 3 == 0) ScoreShow.gold else color(i)
+            val col = if (tier == ScoreShow.Tier.Legend && i % 3 == 0) ScoreShow.gold else hue(i)
             line(tail, head, SolidColor(col.copy(alpha = a(fade * 0.35))), wd * 4)
             line(tail, head, Brush.linearGradient(listOf(col.copy(alpha = 0f), col.copy(alpha = a(fade)), Color.White.copy(alpha = a(fade))), tail, head), wd)
             if (i % 7 == 0 && fade > 0.3) star(head, 26 * s * k * fade, fade * (0.6 + 0.4 * sin(x * 40 + i)), Color.White)
@@ -342,7 +417,7 @@ private class ShowPainter(
             val (at, k) = project(q * cos(th) * dist, q * sin(th) * dist + 20 * s * x, u * dist)
             val tw = 0.5 + 0.5 * sin(x * (14 + 10 * rnd(i, 45)) + i)
             val al = (1 - x / life) * tw * min(1.0, k)
-            dot(at, (0.8 + 1.4 * rnd(i, 46)) * s * k, (if (i % 4 == 0) color(i) else Color.White).copy(alpha = a(al)))
+            dot(at, (0.8 + 1.4 * rnd(i, 46)) * s * k, (if (i % 4 == 0) hue(i) else Color.White).copy(alpha = a(al)))
         }
     }
 
@@ -356,7 +431,7 @@ private class ShowPainter(
             val base = n * 7 + 100
             val target = pt(w * (if (n % 2 == 0) 0.08 + 0.3 * rnd(base, 1) else 0.62 + 0.3 * rnd(base, 1)), h * (0.12 + 0.3 * rnd(base, 2)))
             val rise = 0.6
-            val col = if (tier == ScoreShow.Tier.Legend && n % 2 == 0) ScoreShow.gold else color(n + 1)
+            val col = if (tier == ScoreShow.Tier.Legend && n % 2 == 0) ScoreShow.gold else hue(n + 1)
             if (x < rise) {
                 val p = ScoreShow.easeOut(x / rise)
                 val y0 = h + 20
@@ -430,7 +505,7 @@ private class ShowPainter(
             val px = (if (left) 0.0 else w) + cos(ang) * v * decay + sin(e * (2 + 2 * rnd(i, 36)) + i) * 26 * s * min(1.0, e)
             val py = h + 10 + sin(ang) * v * decay + gravity / drag * (e - decay)
             if (py >= h + 40) continue
-            val col = if (tier == ScoreShow.Tier.Legend && i % 4 == 0) ScoreShow.gold else color(i)
+            val col = if (tier == ScoreShow.Tier.Legend && i % 4 == 0) ScoreShow.gold else hue(i)
             val shade = (0.75 + 0.25 * sin(e * 7 + i)) * min(1.0, (9 - x) / 2)
             val flip = cos(e * (4 + 6 * rnd(i, 35))).toFloat()
             d.withTransform({
@@ -529,12 +604,17 @@ private fun ScoreShowScreen(vm: PadViewModel, r: PerformanceResult, mine: Singer
     val colors = remember(r.entryID, r.details) { ScoreShow.palette(r) }
     val tint = mine?.colorHex?.let { hexColor(it) } ?: r.singers.firstOrNull()?.let { hexColor(it.colorHex) } ?: Ember.accent
     val canClose = t >= ScoreShow.DETAILS
+    var area by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var ring by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val focus = if (ring.width > 0 && area.width > 0 && area.height > 0)
+        Offset((ring.center.x - area.left) / area.width, (ring.center.y - area.top) / area.height) else Offset(0.28f, 0.5f)
     Box(
         Modifier.fillMaxSize().background(Ember.background)
+            .onGloballyPositioned { area = it.boundsInRoot() }
             .clickable(remember { MutableInteractionSource() }, null) { if (canClose) close() },
     ) {
         BlobBackdrop(colors)
-        ScoreShowEffects(t, r.entryID, ScoreShow.tier(grade), colors, state.settings.tv.showConfetti, Offset(0.28f, 0.5f))
+        ScoreShowEffects(t, r.entryID, ScoreShow.tier(grade), colors, state.settings.tv.showConfetti, focus)
         val shake = ScoreShow.shake(t, LocalDensity.current.density * 0.6f)
         Row(
             Modifier.fillMaxSize().offset { IntOffset(shake.x.roundToInt(), shake.y.roundToInt()) }.padding(horizontal = 40.dp, vertical = 28.dp),
@@ -545,7 +625,9 @@ private fun ScoreShowScreen(vm: PadViewModel, r: PerformanceResult, mine: Singer
                     Text(r.songTitle, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(mine?.name ?: r.singers.joinToString(" & ") { it.name }, fontWeight = FontWeight.SemiBold, color = Ember.text.copy(alpha = 0.75f))
                 }
-                ScoreMedallion(t, mine?.total ?: r.total, grade, tint, 300.dp, if (mine != null) tr("Your score") else null)
+                Box(Modifier.onGloballyPositioned { ring = it.boundsInRoot() }) {
+                    ScoreMedallion(t, mine?.total ?: r.total, grade, tint, 300.dp, if (mine != null) tr("Your score") else null)
+                }
                 Text(mine?.title ?: r.title, fontSize = 32.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.rise(ScoreShow.appear(t, ScoreShow.TEXT)))
                 Text(mine?.comment ?: r.comment, fontSize = 18.sp, color = Ember.text.copy(alpha = 0.85f), textAlign = TextAlign.Center, maxLines = 3,
                     modifier = Modifier.rise(ScoreShow.appear(t, ScoreShow.TEXT + 0.3)))
@@ -622,3 +704,4 @@ private fun Modifier.rise(a: Double): Modifier = graphicsLayer {
     alpha = a.toFloat()
     translationY = (1 - a.toFloat()) * 24.dp.toPx()
 }
+
