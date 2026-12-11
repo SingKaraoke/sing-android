@@ -39,9 +39,6 @@ import io.github.yohann69.sing.PadViewModel
 import io.github.yohann69.sing.protocol.Clock
 import io.github.yohann69.sing.protocol.PerformanceResult
 import io.github.yohann69.sing.protocol.PlaybackState
-import io.github.yohann69.sing.protocol.QuizFormat
-import io.github.yohann69.sing.protocol.QuizPhase
-import io.github.yohann69.sing.protocol.QuizState
 import io.github.yohann69.sing.protocol.SingerScore
 import io.github.yohann69.sing.tr
 import kotlin.math.*
@@ -708,79 +705,3 @@ private fun Modifier.rise(a: Double): Modifier = graphicsLayer {
     translationY = (1 - a.toFloat()) * 24.dp.toPx()
 }
 
-/** The quiz's win and game-over bursts across the whole tablet, in step with the TV. */
-@Composable
-fun QuizCelebration(vm: PadViewModel, q: QuizState) {
-    var dismissed by rememberSaveable { mutableStateOf<String?>(null) }
-    val show = quizShow(vm, q)?.takeIf { it.key != dismissed } ?: return
-    val age = showTime(q.phaseStartedAt)
-    if (age >= show.length) return
-    val fade = min(ScoreShow.appear(age, 0.0, 0.35), 1 - ScoreShow.appear(age, show.length - 0.6, 0.6)).toFloat()
-    val gold = QuizLook.gold
-    Box(
-        Modifier.fillMaxSize().alpha(fade)
-            .background(Brush.radialGradient(listOf(QuizLook.base.copy(alpha = 0.55f), QuizLook.base.copy(alpha = 0.92f)), radius = 2400f))
-            .clickable(remember { MutableInteractionSource() }, null) { dismissed = show.key },
-        contentAlignment = Alignment.Center,
-    ) {
-        ScoreShowEffects(age - show.delay, show.key, show.tier, show.colors, show.confetti, Offset(0.5f, 0.42f))
-        Column(Modifier.padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            val pop = (0.6 + 0.4 * ScoreShow.pop(age, 0.1)).toFloat()
-            Text(show.title, fontSize = 76.sp, lineHeight = 82.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-                style = androidx.compose.ui.text.TextStyle(brush = Brush.verticalGradient(listOf(Color.White, gold, QuizLook.amber)),
-                    shadow = Shadow(gold.copy(alpha = 0.6f), blurRadius = 40f)),
-                modifier = Modifier.graphicsLayer { scaleX = pop; scaleY = pop })
-            show.subtitle?.let {
-                Text(it, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.alpha(ScoreShow.appear(age, 0.5).toFloat()))
-            }
-            show.points?.takeIf { it != 0 }?.let { p ->
-                val sc = (0.5 + 0.5 * ScoreShow.pop(age, ScoreShow.BURST)).toFloat()
-                Text(if (p > 0) "+$p" else "$p", fontSize = 52.sp, fontWeight = FontWeight.Black, color = if (p > 0) gold else QuizLook.wrong,
-                    modifier = Modifier.graphicsLayer { scaleX = sc; scaleY = sc; alpha = ScoreShow.appear(age, ScoreShow.BURST, 0.2).toFloat() }
-                        .clip(RoundedCornerShape(50)).background(gold.copy(alpha = 0.15f)).padding(horizontal = 26.dp, vertical = 4.dp))
-            }
-        }
-    }
-}
-
-private class QuizShow(
-    val key: String, val delay: Double, val tier: ScoreShow.Tier, val colors: List<Color>, val title: String,
-    val subtitle: String?, val points: Int?, val length: Double, val confetti: Boolean,
-)
-
-private fun quizShow(vm: PadViewModel, q: QuizState): QuizShow? {
-    val gold = listOf(QuizLook.gold, QuizLook.amber)
-    return when (q.phase) {
-        QuizPhase.outcome -> {
-            val ids = if (q.format == QuizFormat.ensemble) q.players.map { it.id } else q.currentPlayerIDs
-            val winners = ids.filter { id -> q.verdicts?.get(id)?.let { it.isNotEmpty() && it.all { ok -> ok } } == true }
-            if (winners.isEmpty()) return null
-            val mine = vm.myQuizPlayers(q)
-            val me = winners.firstOrNull { it in mine }
-            QuizShow(
-                "${q.gameID}-${q.round}", 0.0, if (q.inFinale) ScoreShow.Tier.Legend else ScoreShow.Tier.Bright,
-                winners.mapNotNull { q.player(it) }.map { hexColor(it.colorHex) } + gold,
-                if (q.format == QuizFormat.ensemble) "Bravo !" else "C'est la suite !",
-                q.expectedWords?.joinToString(" ") ?: winners.mapNotNull { q.player(it)?.name }.joinToString(" & "),
-                if (q.practice) null else me?.let { q.roundPoints?.get(it) }, 6.0, false,
-            )
-        }
-        QuizPhase.gameOver -> {
-            if (q.practice) return null
-            val winners = (q.winnerIDs ?: emptyList()).mapNotNull { q.player(it) }
-            val top = q.players.maxOfOrNull { q.scores[it.id] ?: 0 } ?: 0
-            val leaders = q.players.filter { (q.scores[it.id] ?: 0) == top }
-            val lead = winners.firstOrNull() ?: leaders.singleOrNull()?.takeIf { top > 0 } ?: return null
-            val total = q.scores[lead.id] ?: 0
-            if (total <= 0) return null
-            QuizShow(
-                q.gameID, 1.3, if (q.title != null) ScoreShow.Tier.Legend else ScoreShow.Tier.Fireworks,
-                winners.map { hexColor(it.colorHex) } + gold,
-                if (winners.size > 1) winners.joinToString(" & ") { it.name } else "Bravo ${lead.name} !",
-                q.title ?: "$total points", null, 7.5, true,
-            )
-        }
-        else -> null
-    }
-}
