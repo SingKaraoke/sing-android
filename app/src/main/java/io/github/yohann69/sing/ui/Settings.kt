@@ -333,6 +333,8 @@ private fun LazyListScope.quizSection(vm: PadViewModel) {
             }
             Toggle("Finale pour le gagnant du Match", q.finale) { v -> set { it.copy(finale = v) } }
             Toggle("Quitte ou double après le dernier palier", q.doubleOrNothing) { v -> set { it.copy(doubleOrNothing = v) } }
+            Toggle("Défi du tenant du titre après un Parcours", q.championChallenge) { v -> set { it.copy(championChallenge = v) } }
+            SliderRow("Voix d'origine avant le blanc : ${(q.originalVoice * 100).roundToInt()} %", q.originalVoice, 0.0..1.0) { v -> set { it.copy(originalVoice = (v * 20).roundToInt() / 20.0) } }
             Toggle("Points partiels (mots justes)", q.partialPoints) { v -> set { it.copy(partialPoints = v) } }
             SliderRow("Manches de Tous ensemble", q.partyRounds.toDouble(), 3.0..20.0) { v -> set { it.copy(partyRounds = v.roundToInt()) } }
             Header("Réponses")

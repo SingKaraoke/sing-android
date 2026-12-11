@@ -8,10 +8,8 @@ import kotlinx.serialization.Serializable
 enum class AppMode { karaoke, quiz }
 
 @Serializable
-enum class QuizFormat { match, ensemble, entrainement,
-    /** Formats of Macs before 0.5.10; shown as the match. */
-    parcours, duel;
-    companion object { val playable = listOf(match, ensemble, entrainement) }
+enum class QuizFormat { match, parcours, duel, ensemble, entrainement;
+    companion object { val playable = listOf(match, parcours, duel, ensemble, entrainement) }
 }
 
 @Serializable
@@ -61,6 +59,9 @@ data class QuizSettings(
     val jokers: QuizJokerCounts = QuizJokerCounts(),
     val finale: Boolean = true,
     val doubleOrNothing: Boolean = true,
+    val championChallenge: Boolean = true,
+    /** Default volume of the original singers' voice before the blank, 0 to 1. */
+    val originalVoice: Double = 0.6,
     val replaysPerSong: Int = 1,
     val commonMaxWords: Int = 40,
     val partyRounds: Int = 8,
@@ -194,11 +195,14 @@ data class QuizState(
     val finaleValues: List<Int>? = null,
     val doubleOffered: Boolean? = null,
     val banks: Map<String, Int>? = null,
+    /** Volume of the original singers' voice before the blank for this game, 0 to 1. */
+    val voiceVolume: Double? = null,
 ) {
     val practice: Boolean get() = format == QuizFormat.entrainement
-    val isMatch: Boolean get() = format == QuizFormat.match || format == QuizFormat.parcours || format == QuizFormat.duel
+    val isMatch: Boolean get() = format == QuizFormat.match
     val currentLevel: Int? get() = when {
         isMatch -> if (stage == QuizMatchStage.themes) themes.firstOrNull { it.id == chosenThemeID }?.points else null
+        format == QuizFormat.parcours -> if (inFinale) null else levels.getOrNull(levelIndex)
         format == QuizFormat.ensemble -> levels.getOrNull(round) ?: levels.lastOrNull()
         else -> null
     }

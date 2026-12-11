@@ -17,7 +17,7 @@ import java.nio.ByteOrder
 import kotlin.concurrent.thread
 
 /**
- * Streams the device's mic to the Mac: 24 kHz mono 16-bit UDP packets prefixed with the session key and a
+ * Streams the device's mic to the Mac: 24 kHz mono 16-bit UDP packets (captured at 48 kHz on the fast path) prefixed with the session key and a
  * sequence number. Packets are 5 ms long and the Wi-Fi radio is kept out of power save, so the voice reaches
  * the speakers as early as the network allows.
  */
@@ -42,18 +42,25 @@ class PhoneMicSender(private val context: Context) {
             val lock = wifi?.createWifiLock(if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF, "sing-mic")
             lock?.acquire()
             val samples = rate / 200
-            val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            // Capture at the hardware's own 48 kHz with the smallest buffer: Android then takes its fast,
+            // unprocessed input path (a few ms instead of 100+). Pairs of samples are averaged down to 24 kHz.
+            val native = 48000
+            val factor = if (rate * 2 == native) 2 else 1
+            val capRate = rate * factor
+            val min = AudioRecord.getMinBufferSize(capRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val bufBytes = maxOf(min, samples * factor * 2 * 2)
             val source = if (Build.VERSION.SDK_INT >= 29) MediaRecorder.AudioSource.VOICE_PERFORMANCE else MediaRecorder.AudioSource.MIC
-            val rec = runCatching { AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, samples * 4)) }
+            val rec = runCatching { AudioRecord(source, capRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufBytes) }
                 .getOrNull()?.takeIf { it.state == AudioRecord.STATE_INITIALIZED }
-                ?: AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, samples * 4))
+                ?: AudioRecord(MediaRecorder.AudioSource.MIC, capRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufBytes)
             if (rec.state != AudioRecord.STATE_INITIALIZED) {
                 rec.release(); running = false
                 if (lock?.isHeld == true) lock.release()
                 return@thread
             }
-            val socket = DatagramSocket().apply { trafficClass = 0xB8 }
+            val socket = DatagramSocket().apply { trafficClass = 0xB8; sendBufferSize = 4096 }
             val addr = InetAddress.getByName(host)
+            val raw = ShortArray(samples * factor)
             val pcm = ShortArray(samples)
             val buf = ByteBuffer.allocate(12 + samples * 2)
             var seq = 0
@@ -61,7 +68,9 @@ class PhoneMicSender(private val context: Context) {
             try {
                 while (running) {
                     var read = 0
-                    while (read < samples && running) read += rec.read(pcm, read, samples - read).coerceAtLeast(0)
+                    while (read < raw.size && running) read += rec.read(raw, read, raw.size - read).coerceAtLeast(0)
+                    if (factor == 2) for (i in 0 until samples) pcm[i] = ((raw[2 * i] + raw[2 * i + 1]) / 2).toShort()
+                    else raw.copyInto(pcm)
                     buf.clear()
                     buf.put(key, 0, 8)
                     buf.order(ByteOrder.BIG_ENDIAN).putInt(seq++)

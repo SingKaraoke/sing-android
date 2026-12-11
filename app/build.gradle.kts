@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.yohann69.sing"
         minSdk = 29
         targetSdk = 37
-        versionCode = 14
-        versionName = "0.5.10"
+        versionCode = 15
+        versionName = "0.5.11"
     }
 
     buildTypes {

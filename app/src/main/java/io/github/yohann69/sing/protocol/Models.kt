@@ -602,6 +602,7 @@ object ClientMessage {
     fun quizOverride(playerID: String, index: Int, correct: Boolean) = msg("quizOverride", buildJsonObject { put("playerID", playerID); put("index", index); put("correct", correct) })
     fun quizControl(command: QuizCommand) = msg("quizControl", buildJsonObject { put("command", command.name) })
     fun quizClaim(playerID: String) = msg("quizClaim", buildJsonObject { put("playerID", playerID) })
+    fun quizVoice(volume: Double) = msg("quizVoice", buildJsonObject { put("volume", volume) })
 }
 
 fun JsonObject.str(key: String) = this[key]?.jsonPrimitive?.content
