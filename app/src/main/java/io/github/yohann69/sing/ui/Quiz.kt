@@ -282,6 +282,7 @@ fun QuizMain(vm: PadViewModel) {
             }
         }
     }
+    if (q != null && state.settings.tv.immersiveReveal) QuizCelebration(vm, q)
     if (picking) SingerPicker(vm) { picking = false }
     if (settings) {
         BackHandler { settings = false }
