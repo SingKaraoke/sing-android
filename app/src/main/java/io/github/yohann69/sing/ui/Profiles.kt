@@ -178,21 +178,9 @@ fun TeleprompterDialog(vm: PadViewModel, dismiss: () -> Unit) {
         HideSystemBars()
         Box(Modifier.fillMaxSize().pinchLyrics(vm)) {
             BlobBackground(state.nowPlaying.entry?.song?.palette)
-            Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                val l = lyrics
-                val pause = l?.breakProgress(pos)
-                val i = l?.lineIndex(pos + 0.15)?.takeIf { pause == null }
-                if (pause != null) PauseDots(pause, (26 * k).toInt())
-                val prev = i?.takeIf { !l.hasBreak(it) }?.let { l.lines.getOrNull(it - 1) }
-                prev?.let { Text(it.text, fontSize = (26 * k).sp, lineHeight = (32 * k).sp, color = Ember.text.copy(alpha = 0.4f), textAlign = TextAlign.Center) }
-                Spacer(Modifier.height(18.dp))
-                if (pause == null) Text(if (l != null && i != null) karaoke(l.lines[i], pos, voiceColor(l, l.lines[i], state.settings.tv.showSingerNames)) else androidx.compose.ui.text.buildAnnotatedString { append(state.nowPlaying.currentLine ?: "♪") },
-                    style = LyricStyle.copy(fontSize = (44 * k).sp, lineHeight = (52 * k).sp), textAlign = TextAlign.Center)
-                i?.let { l?.lines?.getOrNull(it)?.romanization }?.let { Text(it, fontSize = (22 * k).sp, color = Ember.text.copy(alpha = 0.7f)) }
-                Spacer(Modifier.height(18.dp))
-                val next = i?.takeIf { !l.hasBreak(it + 1) }?.let { l.lines.getOrNull(it + 1) } ?: l?.lines?.firstOrNull()?.takeIf { i == null && pause == null && !l.hasBreak(0) }
-                next?.let { Text(it.text, fontSize = (28 * k).sp, lineHeight = (34 * k).sp, color = Ember.text.copy(alpha = 0.55f), textAlign = TextAlign.Center) }
-            }
+            val l = lyrics
+            if (l != null && l.lines.isNotEmpty()) ScrollingLyrics(l, pos, 44 * k, state.settings.tv.showSingerNames, Modifier.padding(32.dp))
+            else Text(state.nowPlaying.currentLine ?: "♪", style = LyricStyle.copy(fontSize = (44 * k).sp, lineHeight = (52 * k).sp), textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(32.dp))
             IconButton(dismiss, Modifier.align(Alignment.TopEnd).padding(20.dp)) { Icon(Icons.Rounded.Close, tr("Close")) }
         }
     }

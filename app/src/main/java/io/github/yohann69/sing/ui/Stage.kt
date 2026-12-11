@@ -144,28 +144,11 @@ private fun StageLyrics(vm: PadViewModel) {
         return agent != myVoice && l.agents.firstOrNull { it.id == agent }?.isGroup != true
     }
     val k by vm.lyricScale.collectAsState()
-    val big = LyricStyle.copy(fontSize = (32 * k).sp, lineHeight = (40 * k).sp, textAlign = TextAlign.Center)
-    val small = LyricStyle.copy(fontSize = (20 * k).sp, lineHeight = (26 * k).sp, textAlign = TextAlign.Center)
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val l = lyrics
-        val i = l?.lineIndex(pos + 0.15)
-        val pause = l?.breakProgress(pos)
-        if (pause != null) PauseDots(pause, (20 * k).toInt())
-        else AnimatedContent(i, transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) }, label = "line") { idx ->
-            val line = if (l != null && idx != null) l.lines[idx] else null
-            Text(
-                if (line != null && other(line)) androidx.compose.ui.text.buildAnnotatedString { append(line.text) }
-                else if (l != null && line != null) karaoke(line, pos, voiceColor(l, line, state.settings.tv.showSingerNames || myVoice != null))
-                else androidx.compose.ui.text.buildAnnotatedString { append(np.currentLine ?: "♪") },
-                style = if (line != null && other(line)) small else big, modifier = Modifier.fillMaxWidth().alpha(if (line != null && other(line)) 0.18f else 1f),
-            )
-        }
-        if (pause == null && i != null) {
-            l?.lines?.getOrNull(i)?.romanization?.let { Text(it, style = small, color = Ember.text.copy(alpha = 0.75f)) }
-            l?.lines?.getOrNull(i)?.translation?.let { Text(it, style = small.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), color = Ember.accentSoft) }
-        }
-        val next = (i?.let { idx -> l?.lines?.getOrNull(idx + 1)?.takeIf { !l.hasBreak(idx + 1) } } ?: l?.lines?.firstOrNull()?.takeIf { i == null && !l.hasBreak(0) })?.takeIf { pause == null }
-        next?.let { Text(it.text, style = small, color = Ember.text.copy(alpha = if (other(it)) 0.15f else 0.5f)) }
+    val l = lyrics
+    if (l != null && l.lines.isNotEmpty()) {
+        ScrollingLyrics(l, pos, 32 * k, state.settings.tv.showSingerNames || myVoice != null, faded = { other(it) })
+    } else {
+        Text(np.currentLine ?: "♪", style = LyricStyle.copy(fontSize = (32 * k).sp, lineHeight = (40 * k).sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
     }
 }
 
