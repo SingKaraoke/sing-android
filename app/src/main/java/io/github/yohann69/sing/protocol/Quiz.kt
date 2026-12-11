@@ -8,10 +8,17 @@ import kotlinx.serialization.Serializable
 enum class AppMode { karaoke, quiz }
 
 @Serializable
-enum class QuizFormat { parcours, duel, ensemble, entrainement }
+enum class QuizFormat { match, ensemble, entrainement,
+    /** Formats of Macs before 0.5.10; shown as the match. */
+    parcours, duel;
+    companion object { val playable = listOf(match, ensemble, entrainement) }
+}
 
 @Serializable
-enum class QuizPhase { intro, board, songReveal, playing, approach, stopped, answering, locked, suspense, reveal, outcome, playOut, finaleOffer, duelNext, gameOver, suspended;
+enum class QuizMatchStage { themes, common, finale }
+
+@Serializable
+enum class QuizPhase { intro, board, songChoice, roundIntro, songReveal, playing, approach, stopped, answering, locked, suspense, reveal, outcome, playOut, finaleOffer, duelNext, gameOver, suspended;
     val isAnswering: Boolean get() = this == stopped || this == answering
 }
 
@@ -53,7 +60,9 @@ data class QuizSettings(
     val showLiveGuessOnTV: Boolean = true,
     val jokers: QuizJokerCounts = QuizJokerCounts(),
     val finale: Boolean = true,
-    val championChallenge: Boolean = true,
+    val doubleOrNothing: Boolean = true,
+    val replaysPerSong: Int = 1,
+    val commonMaxWords: Int = 40,
     val partyRounds: Int = 8,
     val partialPoints: Boolean = false,
     val avoidRepeatsDays: Double = 30.0,
@@ -97,7 +106,7 @@ data class QuizSetup(
 )
 
 @Serializable
-data class QuizTheme(val id: String, val name: String, val kind: String, val symbol: String, val count: Int = 0)
+data class QuizTheme(val id: String, val name: String, val kind: String, val symbol: String, val count: Int = 0, val points: Int? = null)
 
 @Serializable
 data class QuizSong(val id: Long, val title: String, val artist: String, val year: Int? = null, val hasArtwork: Boolean = false, val palette: List<String>? = null)
@@ -115,7 +124,7 @@ data class QuizGuess(val words: List<String> = emptyList(), val locked: Boolean 
 data class QuizLevelResult(val level: Int, val theme: String? = null, val right: Boolean? = null)
 
 @Serializable
-data class QuizChampion(val playerID: String, val name: String, val colorHex: String? = null, val singerIDs: List<Long> = emptyList(), val streak: Int = 0, val bestStreak: Int = 0)
+data class QuizChampion(val playerID: String, val name: String, val colorHex: String? = null, val singerIDs: List<Long> = emptyList(), val streak: Int = 0, val bestStreak: Int = 0, val cagnotte: Int? = null)
 
 @Serializable
 data class QuizRecognition(val available: Boolean = false, val locale: String? = null, val typingOnly: Boolean = false, val installing: Double? = null)
@@ -171,11 +180,43 @@ data class QuizState(
     val duelWords: Int? = null,
     val event: QuizEvent? = null,
     val challengeAvailable: Boolean? = null,
+    val stage: QuizMatchStage? = null,
+    val holderID: String? = null,
+    val turn: Int? = null,
+    val songChoices: List<QuizSong>? = null,
+    val turnOrder: List<String>? = null,
+    val isolatedIDs: List<String>? = null,
+    val segment: Int? = null,
+    val segmentWords: List<Int>? = null,
+    val bellRang: Boolean? = null,
+    val finaleStep: Int? = null,
+    val finaleSecured: Int? = null,
+    val finaleValues: List<Int>? = null,
+    val doubleOffered: Boolean? = null,
+    val banks: Map<String, Int>? = null,
 ) {
     val practice: Boolean get() = format == QuizFormat.entrainement
-    val currentLevel: Int? get() = levels.getOrNull(levelIndex) ?: levels.lastOrNull()
+    val isMatch: Boolean get() = format == QuizFormat.match || format == QuizFormat.parcours || format == QuizFormat.duel
+    val currentLevel: Int? get() = when {
+        isMatch -> if (stage == QuizMatchStage.themes) themes.firstOrNull { it.id == chosenThemeID }?.points else null
+        format == QuizFormat.ensemble -> levels.getOrNull(round) ?: levels.lastOrNull()
+        else -> null
+    }
     fun player(id: String?): QuizPlayer? = players.firstOrNull { it.id == id }
+    fun isIsolated(id: String): Boolean = isolatedIDs?.contains(id) == true
+    /** Holder first, then the challenger. */
+    val matchPlayers: List<QuizPlayer> get() = player(holderID)?.let { h -> listOf(h) + players.filter { it.id != h.id } } ?: players
+    /** Finale: what the step in play would secure (the double for the extra step). */
+    val finaleStake: Int? get() {
+        if (stage != QuizMatchStage.finale) return null
+        val step = finaleStep ?: return null
+        return finaleValues?.getOrNull(step) ?: ((finaleSecured ?: 0) * 2)
+    }
+    val doubleStep: Boolean get() = (finaleStep ?: 0) >= (finaleValues?.size ?: 5)
 }
+
+/** Words missing for each theme value of the match. */
+val matchThemeWords = mapOf(10 to 2..2, 20 to 3..3, 30 to 4..5, 40 to 6..7, 50 to 8..9)
 
 @Serializable
 data class QuizTranscript(val playerID: String, val words: List<String> = emptyList(), val final: Boolean = false)
@@ -198,4 +239,9 @@ data class QuizStats(
     val jokersUsed: Int = 0,
     val averageSecondsToLock: Double? = null,
     val recent: List<QuizGameSummary> = emptyList(),
+    val holderName: String? = null,
+    val holderWins: Int? = null,
+    val holderCagnotte: Int? = null,
+    val holderSingerIDs: List<Long>? = null,
+    val cagnottes: List<RankedName>? = null,
 )
