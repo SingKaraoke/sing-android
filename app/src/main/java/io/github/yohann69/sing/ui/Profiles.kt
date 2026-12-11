@@ -179,12 +179,8 @@ fun TeleprompterDialog(vm: PadViewModel, dismiss: () -> Unit) {
         Box(Modifier.fillMaxSize().pinchLyrics(vm)) {
             BlobBackground(state.nowPlaying.entry?.song?.palette)
             val l = lyrics
-            if (l != null && l.lines.isNotEmpty()) {
-                LyricsScroll(l.lines, pos, Modifier.fillMaxSize().padding(horizontal = 48.dp), style = LyricStyle.copy(fontSize = (44 * k).sp, lineHeight = (52 * k).sp),
-                    anchor = 0.4f, align = TextAlign.Center, pause = l.breakProgress(pos), voice = { voiceColor(l, it, state.settings.tv.showSingerNames) }) { line ->
-                    line.romanization?.let { Text(it, fontSize = (22 * k).sp, color = Ember.text.copy(alpha = 0.7f)) }
-                }
-            } else Text(state.nowPlaying.currentLine ?: "♪", Modifier.align(Alignment.Center), style = LyricStyle.copy(fontSize = (44 * k).sp))
+            if (l != null && l.lines.isNotEmpty()) ScrollingLyrics(l, pos, 44 * k, state.settings.tv.showSingerNames, Modifier.padding(32.dp))
+            else Text(state.nowPlaying.currentLine ?: "♪", style = LyricStyle.copy(fontSize = (44 * k).sp, lineHeight = (52 * k).sp), textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(32.dp))
             IconButton(dismiss, Modifier.align(Alignment.TopEnd).padding(20.dp)) { Icon(Icons.Rounded.Close, tr("Close")) }
         }
     }

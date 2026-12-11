@@ -144,18 +144,11 @@ private fun StageLyrics(vm: PadViewModel) {
         return agent != myVoice && l.agents.firstOrNull { it.id == agent }?.isGroup != true
     }
     val k by vm.lyricScale.collectAsState()
-    val big = LyricStyle.copy(fontSize = (32 * k).sp, lineHeight = (40 * k).sp, textAlign = TextAlign.Center)
-    val small = LyricStyle.copy(fontSize = (20 * k).sp, lineHeight = (26 * k).sp, textAlign = TextAlign.Center)
     val l = lyrics
-    if (l == null || l.lines.isEmpty()) {
-        Text(np.currentLine ?: "♪", style = big, modifier = Modifier.fillMaxWidth())
-        return
-    }
-    val showVoices = state.settings.tv.showSingerNames || myVoice != null
-    LyricsScroll(l.lines, pos, Modifier.fillMaxSize(), style = big, anchor = 0.38f, align = TextAlign.Center, pause = l.breakProgress(pos),
-        voice = { voiceColor(l, it, showVoices) }, faded = ::other) { line ->
-        line.romanization?.let { Text(it, style = small, color = Ember.text.copy(alpha = 0.75f)) }
-        line.translation?.let { Text(it, style = small.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), color = Ember.accentSoft) }
+    if (l != null && l.lines.isNotEmpty()) {
+        ScrollingLyrics(l, pos, 32 * k, state.settings.tv.showSingerNames || myVoice != null, faded = { other(it) })
+    } else {
+        Text(np.currentLine ?: "♪", style = LyricStyle.copy(fontSize = (32 * k).sp, lineHeight = (40 * k).sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
     }
 }
 
