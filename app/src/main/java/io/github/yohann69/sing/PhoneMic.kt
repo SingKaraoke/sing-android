@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.MediaRecorder
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -61,6 +62,9 @@ class PhoneMicSender(private val context: Context) {
             val half = HalfBand()
             val socket = DatagramSocket().apply { trafficClass = 0xB8; sendBufferSize = 4096 }
             val addr = InetAddress.getByName(host)
+            thread(name = "phone-mic-echo") { echoPings(socket) }
+            val ts = AudioTimestamp()
+            var frames = 0L
             val pcm = ShortArray(samples)
             val buf = ByteBuffer.allocate(12 + samples * 2)
             var seq = 0
@@ -70,6 +74,8 @@ class PhoneMicSender(private val context: Context) {
                     var read = 0
                     while (read < raw.size && running) read += rec.read(raw, read, raw.size - read).coerceAtLeast(0)
                     if (step == 1) raw.copyInto(pcm) else half.decimate(raw, pcm)
+                    frames += raw.size
+                    if (seq % 200 == 0) reportCapture(rec, ts, frames, key, socket, addr, port)
                     buf.clear()
                     buf.put(key, 0, 8)
                     buf.order(ByteOrder.BIG_ENDIAN).putInt(seq++)
@@ -84,6 +90,28 @@ class PhoneMicSender(private val context: Context) {
                 if (lock?.isHeld == true) lock.release()
             }
         }
+    }
+
+    /** Sends the Mac's pings straight back so it can time the Wi-Fi. */
+    private fun echoPings(socket: DatagramSocket) {
+        val data = ByteArray(64)
+        val p = DatagramPacket(data, data.size)
+        while (running && !socket.isClosed) {
+            p.length = data.size
+            try { socket.receive(p) } catch (_: Exception) { return }
+            if (p.length >= 20 && (8 until 12).all { data[it] == 0xFF.toByte() })
+                runCatching { socket.send(DatagramPacket(data, p.length, p.address, p.port)) }
+        }
+    }
+
+    /** Tells the Mac how long the newest sample spent between the mic and this packet. */
+    private fun reportCapture(rec: AudioRecord, ts: AudioTimestamp, frames: Long, key: ByteArray, socket: DatagramSocket, addr: InetAddress, port: Int) {
+        if (rec.getTimestamp(ts, AudioTimestamp.TIMEBASE_MONOTONIC) != AudioRecord.SUCCESS) return
+        val capturedAt = ts.nanoTime + (frames - ts.framePosition) * 1_000_000_000L / rec.sampleRate
+        val micros = ((System.nanoTime() - capturedAt) / 1000).coerceIn(0, 2_000_000).toInt()
+        val b = ByteBuffer.allocate(16).order(ByteOrder.BIG_ENDIAN)
+        b.put(key, 0, 8).putInt(0xFFFFFFFE.toInt()).putInt(micros)
+        runCatching { socket.send(DatagramPacket(b.array(), 16, addr, port)) }
     }
 
     @SuppressLint("MissingPermission")
