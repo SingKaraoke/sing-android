@@ -1,29 +1,22 @@
 package io.github.yohann69.sing.ui
 
 import io.github.yohann69.sing.tr
+import io.github.yohann69.sing.watch
 
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,9 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.yohann69.sing.PadViewModel
@@ -80,50 +71,38 @@ fun RecordingPlayButton(vm: PadViewModel, id: Long, share: String?) {
     val player = remember { RecordingPlayer() }
     val ctx = LocalContext.current
     DisposableEffect(Unit) { onDispose { player.stop() } }
-    Row {
-        TextButton({ vm.client?.let { player.toggle(id, it.recordingAudioUrl(id)) } }) { Text(tr(if (player.playingId == id) "Stop" else "Listen back")) }
-        share?.let { TextButton({ shareLink(ctx, it) }) { Text(tr("Share")) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SoftButton(tr(if (player.playingId == id) "Stop" else "Listen back"), if (player.playingId == id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow) { vm.client?.let { player.toggle(id, it.recordingAudioUrl(id)) } }
+        share?.let { SoftButton(tr("Share"), Icons.Rounded.Share) { shareLink(ctx, it) } }
     }
 }
 
 @Composable
 fun RecordingsSection(vm: PadViewModel) {
     val me by vm.singerId.collectAsState()
-    val state by vm.state.collectAsState()
+    val last = vm.watch { it.result?.recordingID }
     var items by remember { mutableStateOf(emptyList<RecordingInfo>()) }
+    var deleting by remember { mutableStateOf<RecordingInfo?>(null) }
     val player = remember { RecordingPlayer() }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     suspend fun load() { items = runCatching { vm.client?.recordings(if (vm.isHost) null else me) }.getOrNull() ?: emptyList() }
-    LaunchedEffect(me, state.result?.recordingID) { if (me != null || vm.isHost) load() }
+    LaunchedEffect(me, last) { if (me != null || vm.isHost) load() }
     DisposableEffect(Unit) { onDispose { player.stop() } }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(tr(if (vm.isHost) "Recordings" else "My recordings"), style = MaterialTheme.typography.titleMedium)
-            if (items.isEmpty()) Text(tr("Nothing recorded yet. The host can turn recording on in the party settings."), color = Ember.text.copy(alpha = 0.6f))
-            items.take(20).forEach { r ->
-                ListItem(
-                    headlineContent = { Text(r.songTitle, maxLines = 1) },
-                    supportingContent = {
-                        Text(listOfNotNull(r.singers.joinToString(" & ") { it.name }.ifEmpty { null }, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.recordedAt.toLong())), r.score?.let { "$it " + tr("pts") }).joinToString(" · "), maxLines = 1)
-                    },
-                    leadingContent = {
-                        FilledTonalIconButton({ vm.client?.let { player.toggle(r.id, it.recordingAudioUrl(r.id)) } }) {
-                            Icon(if (player.playingId == r.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, tr("Play"))
-                        }
-                    },
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton({ vm.client?.let { shareLink(ctx, it.shareUrl(r)) } }) { Icon(Icons.Rounded.Share, tr("Share")) }
-                            if (vm.isHost) {
-                                IconButton({ scope.launch { runCatching { vm.client?.replayRecording(r.id) }.onFailure { vm.showToast(it.message ?: "") } } }) { Icon(Icons.Rounded.Tv, tr("Replay on the TV")) }
-                                IconButton({ scope.launch { runCatching { vm.client?.deleteRecording(r.id) }; load() } }) { Icon(Icons.Rounded.Delete, tr("Delete")) }
-                            }
-                        }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+    PanelCard(tr(if (vm.isHost) "Recordings" else "My recordings")) {
+        if (items.isEmpty()) Text(tr("Nothing recorded yet. The host can turn recording on in the party settings."), color = Show.muted)
+        items.take(20).forEach { r ->
+            ItemRow(r.songTitle, detail = listOfNotNull(r.singers.joinToString(" & ") { it.name }.ifEmpty { null }, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.recordedAt.toLong())), r.score?.let { "$it " + tr("pts") }).joinToString(" · "),
+                leading = { RoundButton(if (player.playingId == r.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, tr("Play"), color = accent) { vm.client?.let { player.toggle(r.id, it.recordingAudioUrl(r.id)) } } }) {
+                RoundButton(Icons.Rounded.Share, tr("Share"), size = 48.dp) { vm.client?.let { shareLink(ctx, it.shareUrl(r)) } }
+                if (vm.isHost) {
+                    Spacer(Modifier.width(8.dp))
+                    RoundButton(Icons.Rounded.Tv, tr("Replay on the TV"), size = 48.dp) { vm.replay(r.id) }
+                    Spacer(Modifier.width(8.dp))
+                    RoundButton(Icons.Rounded.Delete, tr("Delete"), size = 48.dp) { deleting = r }
+                }
             }
         }
     }
+    deleting?.let { r -> AskDialog("${tr("Delete")} “${r.songTitle}” ?", null, tr("Delete"), Icons.Rounded.Delete, Show.brick, { deleting = null }) { scope.launch { runCatching { vm.client?.deleteRecording(r.id) }; load() } } }
 }

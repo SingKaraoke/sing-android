@@ -12,13 +12,15 @@ android {
         applicationId = "io.github.yohann69.sing"
         minSdk = 29
         targetSdk = 37
-        versionCode = 20
-        versionName = "0.5.16"
+        versionCode = 21
+        versionName = "0.6.0"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -27,6 +29,17 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+composeCompiler { stabilityConfigurationFiles.add(project.layout.projectDirectory.file("compose-stability.conf")) }
+
+kotlin {
+    compilerOptions {
+        optIn.addAll(
+            "androidx.compose.material3.ExperimentalMaterial3Api",
+            "androidx.compose.ui.text.ExperimentalTextApi", "androidx.compose.foundation.layout.ExperimentalLayoutApi",
+        )
     }
 }
 
@@ -47,7 +60,8 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
-    implementation("dev.chrisbanes.haze:haze:1.7.3")
+    implementation("androidx.graphics:graphics-shapes:1.0.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation(bom)
     testImplementation("org.robolectric:robolectric:4.18.1")

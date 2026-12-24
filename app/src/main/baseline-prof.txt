@@ -1,0 +1,2 @@
+HSPLio/github/yohann69/sing/**;->**(**)**
+Lio/github/yohann69/sing/**;

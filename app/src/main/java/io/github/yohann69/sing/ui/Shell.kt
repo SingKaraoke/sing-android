@@ -1,61 +1,180 @@
 package io.github.yohann69.sing.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.window.core.layout.WindowSizeClass
+import androidx.compose.ui.unit.sp
 import io.github.yohann69.sing.PadViewModel
+import io.github.yohann69.sing.protocol.AppMode
+import io.github.yohann69.sing.protocol.Singer
 import io.github.yohann69.sing.tr
+import io.github.yohann69.sing.watch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
 fun App(vm: PadViewModel, scan: () -> Unit) {
     val saved by vm.saved.collectAsState()
+    val connected by vm.connected.collectAsState()
     val toast by vm.toast.collectAsState()
-    Box(Modifier.fillMaxSize().background(Ember.background)) {
-        val state by vm.state.collectAsState()
-        when {
-            saved == null -> ConnectScreen(vm, scan)
-            state.effectiveMode == null -> ModePickerScreen(vm)
-            state.effectiveMode == io.github.yohann69.sing.protocol.AppMode.quiz -> QuizMain(vm)
-            else -> Main(vm)
+    val update by vm.update.collectAsState()
+    val mode = vm.watch { it.effectiveMode }
+    Box(Modifier.fillMaxSize().background(Show.night)) {
+        val screen = when { saved == null -> "connect"; mode == null -> "mode"; else -> mode.name }
+        AnimatedContent(screen, transitionSpec = { (fadeIn(tween(260)) + slideInVertically(spring(0.8f, 300f)) { it / 12 }) togetherWith fadeOut(tween(160)) }, label = "app") { s ->
+            when (s) {
+                "connect" -> SingTheme(Room.Stage) { ConnectScreen(vm, scan) }
+                "mode" -> SingTheme(Room.Quiz) { ModePickerScreen(vm) }
+                "quiz" -> SingTheme(Room.Quiz) { QuizMain(vm) }
+                else -> Main(vm)
+            }
         }
-        toast?.let {
-            LaunchedEffect(it) { delay(2800); vm.clearToast() }
-            Snackbar(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp)) { Text(tr(it)) }
-        }
-        val update by vm.update.collectAsState()
+        // The Mac is given a moment before the banner: a short Wi-Fi hiccup should not flash.
+        var lost by remember { mutableStateOf(false) }
+        LaunchedEffect(connected, saved) { if (connected || saved == null) lost = false else { delay(1500); lost = true } }
+        ToastPill(toast?.let { tr(it) } ?: if (lost) tr("Reconnecting…") else null, if (toast == null) Show.brick else Show.cream)
+        LaunchedEffect(toast) { if (toast != null) { delay(2600); vm.clearToast() } }
         update?.let { u ->
-            Snackbar(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp).padding(bottom = 72.dp),
-                action = { TextButton({ vm.dismissUpdate() }) { Text(tr("OK")) } }) { Text(u) }
+            Block(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(20.dp), Show.cream, padding = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(u, Modifier.widthIn(max = 640.dp).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                    BigButton(tr("OK"), height = 48.dp, color = Show.tangerine) { vm.dismissUpdate() }
+                }
+            }
+        }
+        PinDialog(vm)
+    }
+}
+
+// MARK: Frame
+
+data class NavItem(val id: String, val label: String, val icon: ImageVector, val color: Color)
+
+/** The frame every mode lives in: on a tablet a rail with the mode, the places and who is singing; a bar at the bottom on a phone. */
+@Composable
+fun ShowFrame(vm: PadViewModel, mode: AppMode, items: List<NavItem>, selected: String?, onSelect: (String) -> Unit, pickSinger: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    val me by vm.singerId.collectAsState()
+    val singer = vm.watch(me) { st -> st.singers.firstOrNull { it.id == me } }
+    var asking by remember { mutableStateOf<AppMode?>(null) }
+    if (isWide) Row(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(Modifier.width(112.dp).fillMaxHeight().padding(start = 16.dp, top = 20.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            ModeSwitch(mode, vm.canControlLive) { asking = it }
+            Spacer(Modifier.weight(1f))
+            items.forEach { NavButton(it, it.id == selected) { onSelect(it.id) } }
+            Spacer(Modifier.weight(1f))
+            MeButton(singer, pickSinger)
+        }
+        Box(Modifier.weight(1f).fillMaxHeight(), content = content)
+    } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SoftButton(mode.title, mode.icon, enabled = vm.canControlLive) { asking = if (mode == AppMode.quiz) AppMode.karaoke else AppMode.quiz }
+            Spacer(Modifier.weight(1f))
+            if (singer != null) Face(singer, 48, Modifier.press(onClick = pickSinger)) else RoundButton(Icons.Rounded.PersonAdd, tr("Who's singing?"), size = 48.dp, onClick = pickSinger)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), content = content)
+        Row(Modifier.fillMaxWidth().background(Show.deep).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            items.forEach { NavButton(it, it.id == selected, 60.dp) { onSelect(it.id) } }
+        }
+    }
+    asking?.let { m ->
+        AskDialog(if (m == AppMode.quiz) "Passer à La Suite !" else "Passer au karaoké", "Tous les écrans changent de mode.", "On y va", m.icon, if (m == AppMode.quiz) Show.lilac else Show.tangerine, { asking = null }) { vm.setMode(m) }
+    }
+}
+
+@Composable
+private fun ModeSwitch(mode: AppMode, enabled: Boolean, pick: (AppMode) -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(36.dp)).background(Show.deep).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        AppMode.entries.forEach { m ->
+            val on = m == mode
+            Column(Modifier.width(84.dp).press(enabled && !on) { pick(m) }.clip(RoundedCornerShape(30.dp)).background(if (on) (if (m == AppMode.quiz) Show.lilac else Show.tangerine) else Color.Transparent).padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                val ink = if (on) Show.ink else Show.muted
+                Icon(m.icon, null, Modifier.size(28.dp), tint = ink)
+                Text(m.title, color = ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
         }
     }
 }
 
-private enum class Page(val label: String) { Search("Search"), Stage("Stage"), Tonight("Tonight") }
-private enum class Sub(val label: String) { ForYou("For you"), Stats("Stats"), Settings("Settings") }
+@Composable
+private fun NavButton(item: NavItem, on: Boolean, size: Dp = 68.dp, onClick: () -> Unit) {
+    val k = animateFloatAsState(if (on) 1f else 0f, spring(0.45f, 380f), label = "nav")
+    val ink by animateColorAsState(if (on) Show.ink else Show.muted, label = "ink")
+    Column(Modifier.width(size + 12.dp).press(depth = 0.9f, onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(size * 0.88f), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = k.value; scaleY = k.value; rotationZ = (1 - k.value) * -90f }.clip(Forms.cookie).background(item.color))
+            Icon(item.icon, null, Modifier.size(size * 0.42f), tint = ink)
+        }
+        Text(item.label, color = if (on) Show.cream else Show.muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MeButton(singer: Singer?, onClick: () -> Unit) {
+    Column(Modifier.press(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (singer != null) Face(singer, 68) else Box(Modifier.size(68.dp).clip(Forms.cookie).background(Show.raised), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(30.dp)) }
+        Text(singer?.name ?: tr("Who's singing?"), Modifier.width(92.dp).padding(top = 4.dp), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+/** A question with one clear answer, over the page. */
+@Composable
+fun AskDialog(title: String, text: String?, yes: String, icon: ImageVector, color: Color, dismiss: () -> Unit, content: (@Composable ColumnScope.() -> Unit)? = null, enabled: Boolean = true, onYes: () -> Unit) {
+    androidx.compose.ui.window.Dialog(dismiss) {
+        HideSystemBars()
+        Block(Modifier.widthIn(max = 560.dp), corner = 40.dp, padding = 28.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.size(84.dp).clip(Forms.cookie).background(color), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(42.dp), tint = Show.ink) }
+                Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                text?.let { Text(it, color = Show.muted, textAlign = TextAlign.Center) }
+                content?.invoke(this)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SoftButton(tr("Cancel"), modifier = Modifier.weight(1f), height = 60.dp, onClick = dismiss)
+                    BigButton(yes, modifier = Modifier.weight(1f), height = 60.dp, color = color, enabled = enabled) { dismiss(); onYes() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: Karaoke
+
+private enum class Page(val label: String, val icon: ImageVector, val room: Room) {
+    Search("Search", Icons.Rounded.Search, Room.Search), Stage("Stage", Icons.Rounded.Mic, Room.Stage), Tonight("Tonight", Icons.Rounded.Celebration, Room.Tonight)
+}
+private enum class Sub(val label: String, val icon: ImageVector, val room: Room) {
+    Stats("Stats", Icons.Rounded.BarChart, Room.Stats), Settings("Settings", Icons.Rounded.Settings, Room.Settings)
+}
 
 /** Three pages side by side, swiped like a music app: search on the left, the stage in the middle, tonight on the right. */
 @Composable
@@ -66,84 +185,51 @@ fun Main(vm: PadViewModel) {
     var panel by remember { mutableStateOf<LiveTab?>(null) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
     val me by vm.singerId.collectAsState()
-    val state by vm.state.collectAsState()
-    val connected by vm.connected.collectAsState()
-    val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-    LaunchedEffect(state.singers, me) { if (state.singers.isNotEmpty() && state.singers.none { it.id == me }) picking = true }
-    BackHandler(sub == null && pager.currentPage != Page.Stage.ordinal) { scope.launch { pager.animateScrollToPage(Page.Stage.ordinal) } }
+    val nobody = vm.watch(me) { st -> st.singers.isNotEmpty() && st.singers.none { it.id == me } }
+    LaunchedEffect(nobody) { if (nobody) picking = true }
+    fun go(p: Page) { sub = null; scope.launch { pager.animateScrollToPage(p.ordinal, animationSpec = spring(0.9f, 500f)) } }
+    BackHandler(sub == null && pager.currentPage != Page.Stage.ordinal) { go(Page.Stage) }
     BackHandler(sub != null) { sub = null }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(pager.currentPage, pager.isScrollInProgress, panel, sub) { focus.clearFocus(); keyboard?.hide() }
-    val goStage: () -> Unit = { scope.launch { pager.animateScrollToPage(Page.Stage.ordinal) } }
+    val wide = isWide
+    val tr1 = Page.entries.map { NavItem(it.name, tr(it.label), it.icon, it.room.accent) } + Sub.entries.map { NavItem(it.name, tr(it.label), it.icon, it.room.accent) }
+    val room = sub?.room ?: Page.entries[pager.targetPage].room
 
-    Box(Modifier.fillMaxSize().background(Ember.background)) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.07f)).padding(4.dp)) {
-                    Page.entries.forEach { p ->
-                        val on = pager.currentPage == p.ordinal
-                        Row(
-                            Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) Ember.accent.copy(alpha = 0.32f) else Color.Transparent)
-                                .clickable { scope.launch { pager.animateScrollToPage(p.ordinal) } }.padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(when (p) { Page.Search -> Icons.Rounded.Search; Page.Stage -> Icons.Rounded.Mic; Page.Tonight -> Icons.Rounded.Celebration }, null, Modifier.size(18.dp), tint = if (on) Ember.accentSoft else Ember.text.copy(alpha = 0.75f))
-                            Spacer(Modifier.width(6.dp))
-                            Text(tr(p.label) + if (p == Page.Tonight && !wide && state.queue.isNotEmpty()) " ${state.queue.size}" else "", fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    SingTheme(room) {
+        ShowBackdrop(shift = { (Page.Stage.ordinal - pager.currentPage - pager.currentPageOffsetFraction) * 0.12f })
+        ShowFrame(vm, AppMode.karaoke, tr1, sub?.name ?: Page.entries[pager.targetPage].name, { id ->
+            Page.entries.firstOrNull { it.name == id }?.let(::go) ?: run { sub = Sub.valueOf(id) }
+        }, { picking = true }) {
+            Column(Modifier.fillMaxSize()) {
+                HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, key = { it }) { page ->
+                    val p = Page.entries[page]
+                    SingTheme(p.room) {
+                        when (p) {
+                            Page.Search -> SearchPage(vm)
+                            Page.Stage -> StageScreen(vm, wide, { pager.currentPage == Page.Stage.ordinal && sub == null || pager.isScrollInProgress }, { go(Page.Search) }) { panel = it }
+                            Page.Tonight -> TonightPage(vm, wide) { adding = true }
                         }
                     }
                 }
-                if (!connected) Icon(Icons.Rounded.WifiOff, tr("Reconnecting…"), Modifier.padding(start = 8.dp), tint = MaterialTheme.colorScheme.error)
-                if (wide) Box(Modifier.padding(start = 8.dp)) { ModeChip(vm) }
-                val singer = state.singers.firstOrNull { it.id == me }
-                Row(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.07f)).clickable { picking = true }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (singer != null) { SingerDot(singer, 14); Spacer(Modifier.width(6.dp)); Text(singer.name, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
-                    else Icon(Icons.Rounded.PersonAdd, tr("Who's singing?"))
-                }
-                Box {
-                    IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
-                    DropdownMenu(menu, { menu = false }) {
-                        if (vm.canControlLive) DropdownMenuItem({ Text("Passer à La Suite !") }, { menu = false; vm.setMode(io.github.yohann69.sing.protocol.AppMode.quiz) }, leadingIcon = { Icon(Icons.Rounded.Quiz, null) })
-                        DropdownMenuItem({ Text(tr("Live settings")) }, { menu = false; panel = LiveTab.Sync }, leadingIcon = { Icon(Icons.Rounded.Tune, null) })
-                        Sub.entries.forEach { s ->
-                            DropdownMenuItem({ Text(tr(s.label)) }, { menu = false; sub = s }, leadingIcon = {
-                                Icon(when (s) { Sub.ForYou -> Icons.Rounded.AutoAwesome; Sub.Stats -> Icons.Rounded.BarChart; Sub.Settings -> Icons.Rounded.Settings }, null)
-                            })
-                        }
-                    }
-                }
+                AnimatedVisibility(pager.targetPage != Page.Stage.ordinal) { SingTheme(Room.Stage) { MiniPlayer(vm) { go(Page.Stage) } } }
             }
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, key = { it }) { page ->
-                when (Page.entries[page]) {
-                    Page.Search -> SearchPage(vm)
-                    Page.Stage -> StageScreen(vm, wide) { panel = it }
-                    Page.Tonight -> TonightPage(vm, wide) { adding = true }
-                }
-            }
-            if (pager.currentPage != Page.Stage.ordinal) MiniPlayer(vm, goStage)
-        }
-        AnimatedVisibility(sub != null, enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
-            val s = sub ?: Sub.Settings
-            Column(Modifier.fillMaxSize().background(Ember.background).safeDrawingPadding()) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    IconButton({ sub = null }) { Icon(Icons.Rounded.Close, tr("Close")) }
-                    Text(tr(s.label), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
-                Box(Modifier.weight(1f)) {
-                    when (s) {
-                        Sub.ForYou -> ForYouScreen(vm)
-                        Sub.Stats -> StatsScreen(vm)
-                        Sub.Settings -> SettingsScreen(vm) { panel = it }
+            AnimatedVisibility(sub != null, enter = slideInVertically(spring(0.85f, 400f)) { it / 6 } + fadeIn(tween(160)), exit = slideOutVertically(tween(200)) { it / 6 } + fadeOut(tween(160))) {
+                var last by remember { mutableStateOf(sub ?: Sub.Settings) }
+                LaunchedEffect(sub) { sub?.let { last = it } }
+                Box(Modifier.fillMaxSize().background(Show.night)) {
+                    when (sub ?: last) {
+                        Sub.Stats -> StatsScreen(vm) { sub = null }
+                        Sub.Settings -> SettingsScreen(vm, close = { sub = null }) { panel = it }
                     }
                 }
             }
         }
     }
-    panel?.let { LivePanel(vm, it) { panel = null } }
-    if (picking) SingerPicker(vm) { picking = false }
-    if (adding) SingerPicker(vm, create = true) { adding = false }
-    ScoreShowOverlay(vm)
+    panel?.let { SingTheme(Room.Stage) { LivePanel(vm, it) { panel = null } } }
+    if (picking) SingTheme(Room.Tonight) { SingerPicker(vm) { picking = false } }
+    if (adding) SingTheme(Room.Tonight) { SingerPicker(vm, create = true) { adding = false } }
+    SingTheme(Room.Stage) { ScoreShowOverlay(vm) }
 }

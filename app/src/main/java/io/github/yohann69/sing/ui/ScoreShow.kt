@@ -8,18 +8,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -28,11 +24,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yohann69.sing.PadViewModel
@@ -41,6 +35,11 @@ import io.github.yohann69.sing.protocol.PerformanceResult
 import io.github.yohann69.sing.protocol.PlaybackState
 import io.github.yohann69.sing.protocol.SingerScore
 import io.github.yohann69.sing.tr
+import io.github.yohann69.sing.watch
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.drawBehind
 import kotlin.math.*
 
 /** The end-of-song show, in step with the TV. Same timings and random numbers as ScoreShow.swift (see protocol/score-show.md in sing-apple). */
@@ -65,8 +64,8 @@ object ScoreShow {
         else -> Tier.Gentle
     }
 
-    val gold = Color(0xFFFFC145)
-    val vivid = listOf(0xFFFFC145, 0xFFFF7A3D, 0xFF7BE07B, 0xFFB28DFF, 0xFFFFE45C, 0xFFC6F06B).map { Color(it) }
+    val gold = Show.butter
+    val vivid = listOf(Show.butter, Show.tangerine, Show.mint, Show.lilac, Show.cream, Show.butter)
 
     fun appear(t: Double, at: Double, over: Double = 0.7) = ((t - at) / over).coerceIn(0.0, 1.0)
     fun easeOut(x: Double) = 1 - (1 - x.coerceIn(0.0, 1.0)).pow(3)
@@ -79,7 +78,7 @@ object ScoreShow {
     }
 
     fun palette(r: PerformanceResult): List<Color> =
-        (r.singers.map { it.colorHex } + r.details.orEmpty().mapNotNull { it.colorHex }).distinct().map { hexColor(it) } + listOf(Ember.accent, Ember.accentSoft, Color.White)
+        (r.singers.map { it.colorHex } + r.details.orEmpty().mapNotNull { it.colorHex }).distinct().map { hexColor(it) } + listOf(Show.tangerine, Show.butter, Show.cream)
 }
 
 /** FNV-1a of the entry id, then a 32-bit integer hash: the same numbers as on the Mac and iPad. */
@@ -97,21 +96,15 @@ class ShowRandom(key: String) {
     }
 }
 
-/** Seconds since the song ended on the Mac's clock, ticking every frame. */
+/** The light and paper effects. Everything is read and painted inside the frame: nothing recomposes. */
 @Composable
-fun showTime(endedAtMs: Double): Double {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(endedAtMs) { while (true) withFrameMillis { now = System.currentTimeMillis() } }
-    return (now + Clock.offsetMs - endedAtMs) / 1000.0
-}
-
-@Composable
-fun ScoreShowEffects(t: Double, key: String, tier: ScoreShow.Tier, colors: List<Color>, confetti: Boolean, focus: Offset, modifier: Modifier = Modifier) {
+fun ScoreShowEffects(t: () -> Double, key: String, tier: ScoreShow.Tier, colors: List<Color>, confetti: Boolean, focus: () -> Offset, modifier: Modifier = Modifier) {
     val rnd = remember(key) { ShowRandom(key) }
     val s = LocalDensity.current.density * 0.7f
     Canvas(modifier.fillMaxSize()) {
-        val base = colors.ifEmpty { listOf(Color.White) }
-        ShowPainter(this, t, rnd, tier, base, base + ScoreShow.vivid, confetti, s.toDouble(), Offset(size.width * focus.x, size.height * focus.y)).paint()
+        val base = colors.ifEmpty { listOf(Show.cream) }
+        val f = focus()
+        ShowPainter(this, t(), rnd, tier, base, base + ScoreShow.vivid, confetti, s.toDouble(), Offset(size.width * f.x, size.height * f.y)).paint()
     }
 }
 
@@ -205,7 +198,7 @@ private class ShowPainter(
             val wd = (0.8 + 1.6 * rnd(i, 114)) * s * min(3.0, k)
             val al = fade * min(1.0, k * 0.6)
             val col = hue(i)
-            line(tail, head, Brush.linearGradient(listOf(col.copy(alpha = 0f), col.copy(alpha = a(al)), Color.White.copy(alpha = a(al))), tail, head), wd)
+            line(tail, head, SolidColor(col.copy(alpha = a(al))), wd)
         }
     }
 
@@ -232,8 +225,7 @@ private class ShowPainter(
                 val r = (1.6 + 2.4 * front) * s * k
                 val col = if (tier == ScoreShow.Tier.Legend && ring == 0) ScoreShow.gold else hue(ring * 3 + j / 12)
                 val al = front * settle * min(1.0, grow * 1.5)
-                glow(at, r * 3, listOf(col.copy(alpha = a(al * 0.5)), Color.Transparent))
-                dot(at, r, Color.White.copy(alpha = a(al * 0.9)))
+                dot(at, r * 1.5, col.copy(alpha = a(al)))
             }
         }
     }
@@ -294,8 +286,7 @@ private class ShowPainter(
             if (p >= 1) continue
             val tail = at(t - 0.08).first
             val wd = (1.2 + 2.2 * rnd(i, 5)) * s * (0.6 + p)
-            line(tail, head, SolidColor(hue(i).copy(alpha = a(0.35 * (0.3 + p)))), wd * 4)
-            line(tail, head, Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.95f)), tail, head), wd)
+            line(tail, head, SolidColor(hue(i).copy(alpha = a(0.3 + p))), wd * 2)
         }
     }
 
@@ -398,8 +389,7 @@ private class ShowPainter(
             val fade = (1 - x / life).pow(1.3) * min(1.0, 0.35 + 0.65 * k)
             val wd = (1.4 + 2.4 * rnd(i, id * 10 + 4)) * s * k
             val col = if (tier == ScoreShow.Tier.Legend && i % 3 == 0) ScoreShow.gold else hue(i)
-            line(tail, head, SolidColor(col.copy(alpha = a(fade * 0.35))), wd * 4)
-            line(tail, head, Brush.linearGradient(listOf(col.copy(alpha = 0f), col.copy(alpha = a(fade)), Color.White.copy(alpha = a(fade))), tail, head), wd)
+            line(tail, head, SolidColor(col.copy(alpha = a(fade))), wd * 1.8)
             if (i % 7 == 0 && fade > 0.3) star(head, 26 * s * k * fade, fade * (0.6 + 0.4 * sin(x * 40 + i)), Color.White)
         }
     }
@@ -466,8 +456,8 @@ private class ShowPainter(
                 var fade = (1 - e / life) * min(1.0, 0.4 + 0.6 * k)
                 if (e > life * 0.65) fade *= if (rnd(base + i, (e * 30).toInt()) > 0.5) 1.0 else 0.15
                 val wd = 2.2 * s * k
-                line(tail, head, Brush.linearGradient(listOf(col.copy(alpha = 0f), col.copy(alpha = a(fade))), tail, head), wd)
-                dot(head, wd * 1.1, Color.White.copy(alpha = a(fade)))
+                line(tail, head, SolidColor(col.copy(alpha = a(fade * 0.8))), wd)
+                dot(head, wd * 1.1, Show.cream.copy(alpha = a(fade)))
             }
         }
     }
@@ -527,50 +517,30 @@ private class ShowPainter(
     }
 }
 
-/** The score in a ring that fills as it counts up, with the grade stamped in at the end. */
+/** The score on a big turning cookie that counts up, with the grade stamped on at the end. */
 @Composable
-fun ScoreMedallion(t: Double, total: Int?, grade: String?, color: Color, diameter: androidx.compose.ui.unit.Dp, label: String? = null) {
-    val dPx = diameter.value
-    val land = ScoreShow.pop(t, ScoreShow.BURST).toFloat()
-    val legend = grade == "S"
-    Box(
-        Modifier.size(diameter).graphicsLayer { scaleX = 0.2f + 0.8f * land; scaleY = 0.2f + 0.8f * land; alpha = min(1f, land * 3) },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val r = size.minDimension / 2
-            drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.45f), Color.Transparent), center, r), r)
-            if (total != null) {
-                val stroke = r * 0.052f
-                drawCircle(Color.White.copy(alpha = 0.14f), r - stroke, style = Stroke(r * 0.028f))
-                val shown = ScoreShow.countUp(total, t)
-                drawArc(
-                    Brush.sweepGradient(listOf(color, Color.White, if (legend) ScoreShow.gold else color)), -90f, 360f * shown / 100f, false,
-                    Offset(stroke, stroke), Size(size.width - stroke * 2, size.height - stroke * 2), style = Stroke(stroke, cap = StrokeCap.Round),
-                )
-            }
+fun ScoreMedallion(t: () -> Double, total: Int?, grade: String?, color: Color, diameter: androidx.compose.ui.unit.Dp, label: String? = null) {
+    val d = diameter.value
+    val shown by remember(total) { derivedStateOf { ScoreShow.countUp(total ?: 0, t()) } }
+    Box(Modifier.size(diameter).graphicsLayer { val land = ScoreShow.pop(t(), ScoreShow.BURST).toFloat(); scaleX = 0.2f + 0.8f * land; scaleY = scaleX; alpha = min(1f, land * 3).coerceAtLeast(0f) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = (t() * 6).toFloat() }.clip(Forms.cookie12).background(color))
+        if (total != null) Canvas(Modifier.fillMaxSize(0.78f)) {
+            val w = size.minDimension * 0.045f
+            drawCircle(Show.ink.copy(alpha = 0.16f), size.minDimension / 2 - w, style = Stroke(w))
+            drawArc(Show.ink, -90f, 360f * (total * ScoreShow.easeOut((t() - ScoreShow.COUNT_START) / (ScoreShow.COUNT_END - ScoreShow.COUNT_START))).toFloat() / 100f, false, Offset(w, w), Size(size.width - w * 2, size.height - w * 2), style = Stroke(w, cap = StrokeCap.Round))
         }
-        if (total != null) {
+        if (total == null) Text(tr("Bravo!"), color = Show.ink, fontFamily = FlexWide, fontSize = (d * 0.15f).sp, fontWeight = FontWeight.Black)
+        else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                label?.let { Text(it.uppercase(), fontSize = (dPx * 0.06f).sp, fontWeight = FontWeight.Bold, modifier = Modifier.alpha(0.75f)) }
-                Text("${ScoreShow.countUp(total, t)}", fontSize = (dPx * 0.36f).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.SansSerif, lineHeight = (dPx * 0.4f).sp)
+                label?.let { Text(it, color = Show.ink, fontSize = (d * 0.05f).sp, fontWeight = FontWeight.Bold) }
+                Text("$shown", color = Show.ink, fontFamily = FlexWide, fontSize = (d * 0.29f).sp, fontWeight = FontWeight.Black, lineHeight = (d * 0.32f).sp)
             }
-            if (grade != null) {
-                val stamp = ScoreShow.pop(t, ScoreShow.STAMP).toFloat()
-                val sc = if (t < ScoreShow.STAMP) 3f else 3f - 2f * stamp
-                Box(
-                    Modifier.align(Alignment.Center).offset(x = diameter * 0.36f, y = diameter * 0.33f).size(diameter * 0.26f)
-                        .graphicsLayer { scaleX = sc; scaleY = sc; rotationZ = -12f; alpha = ScoreShow.appear(t, ScoreShow.STAMP, 0.12).toFloat() }
-                        .clip(CircleShape).background(if (legend) ScoreShow.gold else color),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(grade, fontSize = (dPx * 0.13f).sp, fontWeight = FontWeight.Black, color = if (legend) Color.Black else Color.White)
-                }
-                if (legend) Icon(Icons.Rounded.WorkspacePremium, null, Modifier.align(Alignment.Center).offset(x = diameter * 0.36f, y = diameter * 0.12f).size(diameter * 0.1f)
-                    .alpha(ScoreShow.appear(t, ScoreShow.STAMP + 0.2, 0.3).toFloat()), tint = ScoreShow.gold)
-            }
-        } else {
-            Text(tr("Bravo!"), fontSize = (dPx * 0.22f).sp, fontWeight = FontWeight.Black)
+            if (grade != null) Box(
+                Modifier.align(Alignment.Center).offset(x = diameter * 0.38f, y = diameter * 0.34f).size(diameter * 0.32f)
+                    .graphicsLayer { val now = t(); val sc = if (now < ScoreShow.STAMP) 3f else 3f - 2f * ScoreShow.pop(now, ScoreShow.STAMP).toFloat(); scaleX = sc; scaleY = sc; rotationZ = -12f; alpha = ScoreShow.appear(now, ScoreShow.STAMP, 0.12).toFloat() }
+                    .clip(Forms.burst).background(if (color == Show.score) Show.cream else Show.score),
+                contentAlignment = Alignment.Center,
+            ) { Text(grade, fontFamily = FlexWide, fontSize = (d * 0.15f).sp, fontWeight = FontWeight.Black, color = Show.ink) }
         }
     }
 }
@@ -582,126 +552,93 @@ fun myScore(r: PerformanceResult, padID: String?, singerID: Long?): SingerScore?
 /** Full-screen show over the whole app while the results are up, until closed. */
 @Composable
 fun ScoreShowOverlay(vm: PadViewModel) {
-    val state by vm.state.collectAsState()
     val saved by vm.saved.collectAsState()
     val me by vm.singerId.collectAsState()
     var dismissed by rememberSaveable { mutableStateOf<String?>(null) }
-    val r = state.result?.takeIf {
-        state.settings.tv.immersiveReveal && state.nowPlaying.state == PlaybackState.finished && it.entryID != dismissed && it.endedAt > 0 &&
-            System.currentTimeMillis() + Clock.offsetMs - it.endedAt < 90_000
+    val r = vm.watch(dismissed) { st ->
+        st.result?.takeIf {
+            st.settings.tv.immersiveReveal && st.nowPlaying.state == PlaybackState.finished && it.entryID != dismissed && it.endedAt > 0 &&
+                System.currentTimeMillis() + Clock.offsetMs - it.endedAt < 90_000
+        }
     }
+    var last by remember { mutableStateOf(r) }
+    if (r != null) last = r
+    val confetti = vm.watch { it.settings.tv.showConfetti }
     AnimatedVisibility(r != null, enter = fadeIn(), exit = fadeOut()) {
-        val res = r ?: return@AnimatedVisibility
-        ScoreShowScreen(vm, res, myScore(res, saved?.padID, me)) { dismissed = res.entryID }
+        val res = last ?: return@AnimatedVisibility
+        ScoreShowScreen(res, myScore(res, saved?.padID, me), confetti) { dismissed = res.entryID }
     }
 }
 
 @Composable
-private fun ScoreShowScreen(vm: PadViewModel, r: PerformanceResult, mine: SingerScore?, close: () -> Unit) {
-    val state by vm.state.collectAsState()
-    val t = showTime(r.endedAt)
+fun ScoreShowScreen(r: PerformanceResult, mine: SingerScore?, confetti: Boolean, close: () -> Unit) {
+    val time = rememberAge(r.endedAt)
+    val t = { time.value }
     val grade = mine?.grade ?: r.grade
     val colors = remember(r.entryID, r.details) { ScoreShow.palette(r) }
-    val tint = mine?.colorHex?.let { hexColor(it) } ?: r.singers.firstOrNull()?.let { hexColor(it.colorHex) } ?: Ember.accent
-    val canClose = t >= ScoreShow.DETAILS
+    val tint = mine?.colorHex?.let { hexColor(it) } ?: r.singers.firstOrNull()?.let { hexColor(it.colorHex) } ?: Show.tangerine
+    val canClose by remember { derivedStateOf { time.value >= ScoreShow.DETAILS } }
     var area by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var ring by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
-    val focus = if (ring.width > 0 && area.width > 0 && area.height > 0)
-        Offset((ring.center.x - area.left) / area.width, (ring.center.y - area.top) / area.height) else Offset(0.28f, 0.5f)
+    val focus = {
+        if (ring.width > 0 && area.width > 0 && area.height > 0) Offset((ring.center.x - area.left) / area.width, (ring.center.y - area.top) / area.height) else Offset(0.28f, 0.5f)
+    }
+    val wide = isWide
     Box(
-        Modifier.fillMaxSize().background(Ember.background)
+        Modifier.fillMaxSize().background(Show.night)
             .onGloballyPositioned { area = it.boundsInRoot() }
-            .clickable(remember { MutableInteractionSource() }, null) { if (canClose) close() },
+            .clickable(remember { MutableInteractionSource() }, null) { if (canClose) close() }
+            // The arches open behind the score at the burst.
+            .drawBehind { val f = focus(); val open = ScoreShow.easeOut((t() - ScoreShow.BURST) / 0.9).toFloat(); if (open > 0f) arches(true, Offset(size.width * f.x, size.height * f.y), open * 0.78f, listOf(Show.raised, Show.panel, Show.raised, Show.panel)) },
     ) {
-        BlobBackdrop(colors)
-        ScoreShowEffects(t, r.entryID, ScoreShow.tier(grade), colors, state.settings.tv.showConfetti, focus)
-        val shake = ScoreShow.shake(t, LocalDensity.current.density * 0.6f)
-        Row(
-            Modifier.fillMaxSize().offset { IntOffset(shake.x.roundToInt(), shake.y.roundToInt()) }.padding(horizontal = 40.dp, vertical = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.rise(ScoreShow.appear(t, 0.2)), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(r.songTitle, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(mine?.name ?: r.singers.joinToString(" & ") { it.name }, fontWeight = FontWeight.SemiBold, color = Ember.text.copy(alpha = 0.75f))
+        ScoreShowEffects(t, r.entryID, ScoreShow.tier(grade), colors, confetti, focus)
+        val score = @Composable { m: Modifier ->
+            Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.rise { ScoreShow.appear(t(), 0.2) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(r.songTitle, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(mine?.name ?: r.singers.joinToString(" & ") { it.name }, style = MaterialTheme.typography.bodyLarge, color = Show.muted)
                 }
-                Box(Modifier.onGloballyPositioned { ring = it.boundsInRoot() }) {
-                    ScoreMedallion(t, mine?.total ?: r.total, grade, tint, 300.dp, if (mine != null) tr("Your score") else null)
-                }
-                Text(mine?.title ?: r.title, fontSize = 32.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.rise(ScoreShow.appear(t, ScoreShow.TEXT)))
-                Text(mine?.comment ?: r.comment, fontSize = 18.sp, color = Ember.text.copy(alpha = 0.85f), textAlign = TextAlign.Center, maxLines = 3,
-                    modifier = Modifier.rise(ScoreShow.appear(t, ScoreShow.TEXT + 0.3)))
+                Box(Modifier.onGloballyPositioned { ring = it.boundsInRoot() }) { ScoreMedallion(t, mine?.total ?: r.total, grade, tint, if (wide) 380.dp else 240.dp, if (mine != null) tr("Your score") else null) }
+                Text(mine?.title ?: r.title, Modifier.rise { ScoreShow.appear(t(), ScoreShow.TEXT) }, style = if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text(mine?.comment ?: r.comment, Modifier.rise { ScoreShow.appear(t(), ScoreShow.TEXT + 0.3) }, style = MaterialTheme.typography.bodyLarge, color = Show.muted, textAlign = TextAlign.Center, maxLines = 3)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        }
+        val details = @Composable { m: Modifier ->
+            Column(m, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 (mine?.categories ?: r.categories).forEachIndexed { i, c ->
-                    val a = ScoreShow.appear(t, ScoreShow.DETAILS + i * 0.15)
-                    val fill = ScoreShow.easeOut(a).toFloat()
-                    Column(Modifier.rise(a), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tr(c.name), Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Text("${(c.value * fill).roundToInt()}", fontWeight = FontWeight.Black, fontSize = 22.sp)
+                    val fill = { ScoreShow.easeOut(ScoreShow.appear(t(), ScoreShow.DETAILS + i * 0.15)).toFloat() }
+                    val n by remember(c) { derivedStateOf { (c.value * fill()).roundToInt() } }
+                    val hue = Show.blocks[i % 4]
+                    Box(Modifier.rise { ScoreShow.appear(t(), ScoreShow.DETAILS + i * 0.15) }.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Show.panel).drawBehind { drawRect(hue, size = Size(size.width * c.value / 100f * fill(), size.height)) }) {
+                        Row(Modifier.padding(horizontal = 24.dp, vertical = if (wide) 16.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tr(c.name), color = Show.ink, style = MaterialTheme.typography.titleLarge)
+                                if (c.note.isNotBlank()) Text(tr(c.note), color = Show.ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Box(Modifier.size(60.dp).clip(Forms.cookie).background(Show.ink), contentAlignment = Alignment.Center) { Text("$n", color = hue, style = MaterialTheme.typography.titleMedium) }
                         }
-                        Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.14f))) {
-                            Box(Modifier.fillMaxWidth(c.value / 100f * fill).fillMaxHeight().clip(RoundedCornerShape(5.dp))
-                                .background(Brush.horizontalGradient(listOf(tint, Color.White))))
-                        }
-                        if (c.note.isNotBlank()) Text(tr(c.note), fontSize = 14.sp, color = Ember.text.copy(alpha = 0.7f))
                     }
                 }
                 val others = r.details.orEmpty().filter { it.id != mine?.id }
-                if (mine != null && (others.isNotEmpty() || r.total != null)) {
-                    Row(
-                        Modifier.rise(ScoreShow.appear(t, ScoreShow.BADGES)).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 18.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (r.total != null && r.details.orEmpty().size > 1) Grade("${r.total}", tr("Together"), Ember.text)
-                        others.forEach { o -> Grade(o.grade, o.name, o.colorHex?.let { hexColor(it) } ?: Ember.text) }
-                    }
+                if (mine != null && (others.isNotEmpty() || r.total != null)) FlowRow(Modifier.rise { ScoreShow.appear(t(), ScoreShow.BADGES) }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (r.total != null && r.details.orEmpty().size > 1) Pip("${tr("Together")} ${r.total}", Show.cream)
+                    others.forEach { o -> Pip("${o.name} ${o.grade}", o.colorHex?.let { hexColor(it) } ?: Show.cream) }
                 }
-                if (r.badges.isNotEmpty() || r.applause != null) {
-                    Row(Modifier.rise(ScoreShow.appear(t, ScoreShow.BOARD)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        r.badges.forEach { b -> Chip(b, tint.copy(alpha = 0.35f)) }
-                        r.applause?.let { Chip("👏 $it", Color.White.copy(alpha = 0.12f)) }
-                    }
+                if (r.badges.isNotEmpty() || r.applause != null) FlowRow(Modifier.rise { ScoreShow.appear(t(), ScoreShow.BOARD) }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    r.badges.forEach { b -> Pip(b, Show.butter) }
+                    r.applause?.let { Pip("👏 $it", Show.lilac) }
                 }
             }
         }
-        if (canClose) IconButton(close, Modifier.align(Alignment.TopEnd).padding(20.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
-            Icon(Icons.Rounded.Close, tr("Close"))
-        }
+        val shaken = Modifier.fillMaxSize().safeDrawingPadding().graphicsLayer { val k = ScoreShow.shake(t(), density * 0.6f); translationX = k.x; translationY = k.y }
+        if (wide) Row(shaken.padding(horizontal = 48.dp, vertical = 28.dp), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) { score(Modifier.weight(1f)); details(Modifier.weight(1f)) }
+        else Column(shaken.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) { score(Modifier.fillMaxWidth()); details(Modifier.fillMaxWidth()) }
+        if (canClose) RoundButton(Icons.Rounded.Close, tr("Close"), Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(24.dp), size = 64.dp, onClick = close)
     }
 }
 
-@Composable
-private fun Grade(value: String, name: String, color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 30.sp, fontWeight = FontWeight.Black, color = color)
-        Text(name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color.copy(alpha = 0.85f))
-    }
+private fun Modifier.rise(a: () -> Double): Modifier = graphicsLayer {
+    val v = a().toFloat()
+    alpha = v
+    translationY = (1 - ScoreShow.easeOut(v.toDouble()).toFloat()) * 48.dp.toPx()
 }
-
-@Composable
-private fun Chip(text: String, bg: Color) {
-    Text(text, Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 14.dp, vertical = 7.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-}
-
-/** Soft colour blobs drifting behind the show. */
-@Composable
-private fun BlobBackdrop(colors: List<Color>) {
-    val t = showTime(0.0)
-    Canvas(Modifier.fillMaxSize()) {
-        colors.take(4).forEachIndexed { i, c ->
-            val a = t / 30 * PI * 2 + i * 1.7
-            val at = Offset((size.width * (0.5 + 0.35 * cos(a + i))).toFloat(), (size.height * (0.5 + 0.35 * sin(a * 0.8 + i * 2))).toFloat())
-            val r = size.maxDimension * 0.5f
-            drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.35f), Color.Transparent), at, r), r, at)
-        }
-        drawRect(Color.Black.copy(alpha = 0.35f))
-    }
-}
-
-private fun Modifier.rise(a: Double): Modifier = graphicsLayer {
-    alpha = a.toFloat()
-    translationY = (1 - a.toFloat()) * 24.dp.toPx()
-}
-

@@ -1,15 +1,12 @@
 package io.github.yohann69.sing.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -18,9 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,49 +25,57 @@ import io.github.yohann69.sing.protocol.Singer
 import io.github.yohann69.sing.protocol.SongRequest
 import io.github.yohann69.sing.protocol.SongSummary
 import io.github.yohann69.sing.tr
+import io.github.yohann69.sing.watch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.text.DateFormat
 import java.util.Date
-
-fun grade(total: Int) = when { total >= 95 -> "S"; total >= 85 -> "A"; total >= 70 -> "B"; total >= 55 -> "C"; else -> "D" }
 
 /** Tonight at a glance: who is here, what was sung, what guests asked for and what everyone wants to sing.
  *  On a phone the stage has no up-next column, so the queue opens this page. */
 @Composable
 fun TonightPage(vm: PadViewModel, wide: Boolean, addSinger: () -> Unit) {
-    val state by vm.state.collectAsState()
+    val singers = vm.watch { it.singers }
+    val queue = vm.watch { it.queue }
+    val requests = vm.watch { it.requests }
+    val now = vm.watch { it.nowPlaying.entry }
+    val finished = vm.watch { it.result?.entryID }
     val me by vm.singerId.collectAsState()
     var history by remember { mutableStateOf(emptyList<PlayedSong>()) }
     var historyKnown by remember { mutableStateOf(true) }
     var wishes by remember { mutableStateOf(emptyMap<Long, List<SongSummary>>()) }
     var song by remember { mutableStateOf<SongSummary?>(null) }
-    LaunchedEffect(state.result?.entryID, state.nowPlaying.entry?.id) {
+    val connected by vm.connected.collectAsState()
+    LaunchedEffect(finished, now?.id, connected) {
         runCatching { vm.client?.stats("tonight") }.getOrNull()?.let { historyKnown = it.history != null; history = it.history.orEmpty() }
     }
-    val present = remember(state.singers, state.queue, history, me) {
-        val ids = (state.queue.flatMap { it.singers.map(Singer::id) } + history.flatMap { it.singers.map(Singer::id) } + listOfNotNull(me) +
-            listOfNotNull(state.nowPlaying.entry).flatMap { it.singers.map(Singer::id) }).toSet()
-        state.singers.sortedByDescending { it.id in ids }
+    val present = remember(singers, queue, now, history, me) {
+        val ids = (queue.flatMap { it.singers.map(Singer::id) } + history.flatMap { it.singers.map(Singer::id) } + listOfNotNull(me) +
+            listOfNotNull(now).flatMap { it.singers.map(Singer::id) }).toSet()
+        singers.sortedByDescending { it.id in ids }
     }
-    LaunchedEffect(present.map { it.id }) {
-        wishes = present.take(8).associate { s -> s.id to (runCatching { vm.client?.wishes(s.id) }.getOrNull() ?: emptyList()) }.filterValues { it.isNotEmpty() }
+    LaunchedEffect(present.map { it.id }.toSet(), connected) {
+        wishes = coroutineScope { present.take(8).map { s -> async { s.id to (runCatching { vm.client?.wishes(s.id) }.getOrNull() ?: emptyList()) } }.awaitAll() }.toMap().filterValues { it.isNotEmpty() }
     }
+    val queued = remember(queue) { queue.map { it.song.id }.toSet() }
     val sections: LazyListScope.() -> Unit = {
         item { Heading(tr("Who's here"), Icons.Rounded.Groups) }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(present, key = { it.id }) { s ->
-                    val next = state.queue.indexOfFirst { e -> e.singers.any { it.id == s.id } }
-                    WhoCard(vm, s, s.id == me, history.count { h -> h.singers.any { it.id == s.id } }, state.queue.getOrNull(next)?.song?.title, if (next >= 0) next + 1 else null, wishes[s.id].orEmpty().isNotEmpty())
+                    val next = queue.indexOfFirst { e -> e.singers.any { it.id == s.id } }
+                    WhoCard(vm, s, s.id == me, history.count { h -> h.singers.any { it.id == s.id } }, queue.getOrNull(next)?.song?.title, if (next >= 0) next + 1 else null, wishes[s.id].orEmpty().isNotEmpty())
                 }
                 item { AddCard(addSinger) }
             }
         }
-        if (state.requests.isNotEmpty()) {
+        if (requests.isNotEmpty()) {
             item { Heading(tr("Requests"), Icons.Rounded.Inbox) }
-            items(state.requests, key = { "q" + it.id }) { r -> RequestRow(vm, r) }
+            items(requests, key = { "q" + it.id }) { r -> RequestRow(vm, r) }
         }
         item { Heading(tr("Sung tonight"), Icons.Rounded.History) }
-        if (history.isEmpty()) item { Text(tr(if (historyKnown) "Nothing sung yet tonight." else "Update Sing on the Mac to see the songs sung tonight."), color = Ember.text.copy(alpha = 0.6f)) }
+        if (history.isEmpty()) item { Text(tr(if (historyKnown) "Nothing sung yet tonight." else "Update Sing on the Mac to see the songs sung tonight."), color = Show.muted) }
         itemsIndexed(history, key = { i, h -> "h$i-${h.song.id}-${h.startedAt}" }) { _, h -> HistoryRow(vm, h) { song = h.song } }
         if (wishes.isNotEmpty()) {
             item { Heading(tr("Want to sing"), Icons.Rounded.Favorite) }
@@ -82,12 +84,12 @@ fun TonightPage(vm: PadViewModel, wide: Boolean, addSinger: () -> Unit) {
                 item(key = "w${s.id}") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Face(s, 28)
-                            Text(s.name, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                            if (vm.canControlLive || s.id == me) TextButton({ vm.queueWishOf(s) }) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text(tr("Queue the next one")) }
+                            Face(s, 40)
+                            Text(s.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 10.dp).weight(1f))
+                            if (vm.canControlLive || s.id == me) SoftButton(tr("Queue the next one"), Icons.Rounded.Add, height = 44.dp) { vm.queueWishOf(s) }
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(list, key = { it.id }) { w -> SongCard(vm, w, w.artist, Modifier.width(150.dp)) { song = w } }
+                            items(list, key = { it.id }) { w -> SongCard(vm, w, w.artist, w.id in queued, Modifier.width(168.dp)) { song = w } }
                         }
                     }
                 }
@@ -95,15 +97,17 @@ fun TonightPage(vm: PadViewModel, wide: Boolean, addSinger: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize()) {
-        BlobBackground(state.nowPlaying.entry?.song?.palette)
-        val mod = Modifier.fillMaxSize().widthIn(max = 1100.dp).align(Alignment.TopCenter)
-        val pad = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp)
-        if (wide) LazyColumn(mod, contentPadding = pad, verticalArrangement = Arrangement.spacedBy(10.dp), content = sections)
+        val mod = Modifier.fillMaxSize()
+        val pad = PaddingValues(start = if (wide) 28.dp else 16.dp, end = if (wide) 28.dp else 16.dp, top = if (wide) 20.dp else 4.dp, bottom = 24.dp)
+        if (wide) LazyColumn(mod, contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Text(tr("Tonight"), style = MaterialTheme.typography.displaySmall) }
+            sections()
+        }
         else QueueList(vm, compact = false, mod, pad, header = {
             item {
-                val minutes = state.queue.sumOf { it.song.durationMs } / 60000
-                Heading(if (state.queue.isEmpty()) tr("The queue is empty") else "${tr("Up next")} · ${state.queue.size} · ~$minutes min", Icons.Rounded.QueueMusic)
-                if (state.queue.isNotEmpty()) Text(tr("Hold a song to move it, swipe it left to remove it."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f), modifier = Modifier.padding(bottom = 6.dp))
+                val minutes = queue.sumOf { it.song.durationMs } / 60000
+                Heading(if (queue.isEmpty()) tr("The queue is empty") else "${tr("Up next")} · ${queue.size} · ~$minutes min", Icons.Rounded.QueueMusic)
+                if (queue.isNotEmpty()) Text(tr("Hold a song to move it, swipe it left to remove it."), style = MaterialTheme.typography.bodySmall, color = Show.muted, modifier = Modifier.padding(bottom = 6.dp))
             }
         }, footer = sections)
     }
@@ -111,41 +115,23 @@ fun TonightPage(vm: PadViewModel, wide: Boolean, addSinger: () -> Unit) {
 }
 
 @Composable
-private fun Heading(t: String, icon: ImageVector) {
-    Row(Modifier.padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(22.dp), tint = Ember.accentSoft)
-        Text(t, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 10.dp))
-    }
-}
-
-@Composable
-fun Face(s: Singer, size: Int) {
-    val c = hexColor(s.colorHex)
-    Box(Modifier.size(size.dp).clip(CircleShape).background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.55f)))), contentAlignment = Alignment.Center) {
-        Text(s.emoji ?: s.name.take(1).uppercase(), fontSize = (size * 0.48).sp, fontWeight = FontWeight.Black, color = Color(0xFF1A120E))
-    }
-}
-
-@Composable
 private fun WhoCard(vm: PadViewModel, s: Singer, mine: Boolean, sung: Int, next: String?, place: Int?, hasWishes: Boolean) {
     var menu by remember { mutableStateOf(false) }
     val c = hexColor(s.colorHex)
     Box {
-        Column(
-            Modifier.width(200.dp).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(c.copy(alpha = 0.25f), Color.White.copy(alpha = 0.04f))))
-                .border(if (mine) 2.dp else 1.dp, if (mine) c else Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp)).clickable { menu = true }.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Column(Modifier.width(220.dp).height(196.dp).press { menu = true }.clip(RoundedCornerShape(36.dp)).background(if (mine) c else Show.panel).padding(18.dp)) {
+            val ink = if (mine) Show.ink else Show.cream
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Face(s, 48)
+                Box(Modifier.size(72.dp).clip(Forms.of(s.id)).background(if (mine) Show.cream else c), contentAlignment = Alignment.Center) { Text(s.emoji ?: s.name.take(1), fontSize = 34.sp, fontWeight = FontWeight.Black, color = Show.ink) }
                 Spacer(Modifier.weight(1f))
-                place?.let { Text("#$it", fontWeight = FontWeight.Black, fontSize = 22.sp, color = c) }
+                place?.let { Text("$it", style = MaterialTheme.typography.displaySmall, color = if (mine) ink else c) }
             }
-            Text(s.name + if (mine) "  · ${tr("me")}" else "", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("$sung ${tr(if (sung == 1) "song tonight" else "songs tonight")}", style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.75f))
-            Text(next?.let { "${tr("Next:")} $it" } ?: tr("Nothing queued"), style = MaterialTheme.typography.bodySmall, color = if (next != null) Ember.text else Ember.text.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Text(s.name, color = ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("$sung ${tr(if (sung == 1) "song tonight" else "songs tonight")}", style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.8f))
+            Text(next?.let { "${tr("Next:")} $it" } ?: tr("Nothing queued"), style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = if (next != null) 1f else 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        DropdownMenu(menu, { menu = false }) {
+        DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(24.dp), containerColor = Show.raised) {
             if (!mine) DropdownMenuItem({ Text("${tr("This is me:")} ${s.name}") }, { menu = false; vm.choose(s) }, leadingIcon = { Icon(Icons.Rounded.Person, null) })
             if (hasWishes) DropdownMenuItem({ Text(tr("Queue their next wish")) }, { menu = false; vm.queueWishOf(s) }, leadingIcon = { Icon(Icons.Rounded.Add, null) })
             if (mine && !hasWishes) DropdownMenuItem({ Text(tr("That's you")) }, { menu = false }, enabled = false)
@@ -155,45 +141,28 @@ private fun WhoCard(vm: PadViewModel, s: Singer, mine: Boolean, sung: Int, next:
 
 @Composable
 private fun AddCard(onClick: () -> Unit) {
-    Column(
-        Modifier.width(160.dp).height(145.dp).clip(RoundedCornerShape(22.dp)).border(2.dp, Ember.accentSoft.copy(alpha = 0.5f), RoundedCornerShape(22.dp)).clickable(onClick = onClick).padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(Icons.Rounded.PersonAdd, null, Modifier.size(36.dp), tint = Ember.accentSoft)
-        Text(tr("Add a singer"), fontWeight = FontWeight.Bold, color = Ember.accentSoft, modifier = Modifier.padding(top = 8.dp))
+    Column(Modifier.width(170.dp).height(196.dp).press(onClick = onClick).clip(RoundedCornerShape(36.dp)).background(Show.raised).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(84.dp).clip(Forms.cookie).background(accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(40.dp), tint = Show.ink) }
+        Text(tr("Add a singer"), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
 @Composable
-private fun HistoryRow(vm: PadViewModel, h: PlayedSong, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.05f)).clickable(onClick = open).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Artwork(vm, h.song, 52, 10)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(h.song.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                h.singers.forEach { s -> Text(s.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = hexColor(s.colorHex)) }
-                Text("· " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(h.startedAt.toLong())), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f))
-            }
-        }
+private fun HistoryRow(vm: PadViewModel, h: PlayedSong, open: () -> Unit) =
+    ItemRow(h.song.title, detail = (h.singers.map { it.name } + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(h.startedAt.toLong()))).joinToString(" · "), color = Show.panel,
+        leading = { Artwork(vm, h.song, 60, 18) }, onClick = open) {
+        Faces(h.singers, 40)
         h.score?.let { sc ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text(grade(sc), fontWeight = FontWeight.Black, fontSize = 22.sp, color = Ember.accentSoft)
-                Text("$sc", style = MaterialTheme.typography.labelSmall)
-            }
+            Spacer(Modifier.width(14.dp))
+            Box(Modifier.size(60.dp).clip(Forms.cookie12).background(Show.score), contentAlignment = Alignment.Center) { Text("$sc", color = Show.ink, style = MaterialTheme.typography.titleMedium) }
         }
-        h.recordingID?.let { id -> if (vm.canControlLive) FilledTonalIconButton({ vm.replay(id) }) { Icon(Icons.Rounded.PlayArrow, tr("Replay on the TV")) } }
+        h.recordingID?.let { id -> if (vm.canControlLive) { Spacer(Modifier.width(12.dp)); RoundButton(Icons.Rounded.Tv, tr("Replay on the TV"), size = 48.dp) { vm.replay(id) } } }
     }
-}
 
 @Composable
-private fun RequestRow(vm: PadViewModel, r: SongRequest) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.05f)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        coil3.compose.AsyncImage(r.track.artworkURL, null, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(r.track.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(r.track.artist, r.singers.joinToString { it.name }.takeIf { it.isNotEmpty() }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.7f), maxLines = 1)
-        }
-        AssistChip({ vm.request(r.track) }, { Text("${r.votes}") }, leadingIcon = { Icon(Icons.Rounded.Favorite, tr("Me too"), Modifier.size(16.dp)) })
-        if (vm.isHost) IconButton({ vm.dismissRequest(r.id) }) { Icon(Icons.Rounded.Close, tr("Dismiss")) }
+private fun RequestRow(vm: PadViewModel, r: SongRequest) =
+    ItemRow(r.track.title, detail = listOfNotNull(r.track.artist, r.singers.joinToString { it.name }.takeIf { it.isNotEmpty() }).joinToString(" · "), color = Show.panel,
+        leading = { coil3.compose.AsyncImage(r.track.artworkURL, null, Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(Show.raised), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }) {
+        Chip("${r.votes}", true, Icons.Rounded.Favorite, color = Show.tangerine) { vm.request(r.track) }
+        if (vm.isHost) { Spacer(Modifier.width(8.dp)); RoundButton(Icons.Rounded.Close, tr("Dismiss"), size = 48.dp) { vm.dismissRequest(r.id) } }
     }
-}

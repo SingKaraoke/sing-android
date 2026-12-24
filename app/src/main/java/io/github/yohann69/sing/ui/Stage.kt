@@ -1,27 +1,13 @@
 package io.github.yohann69.sing.ui
 
-import io.github.yohann69.sing.protocol.LyricLine
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.draw.alpha
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -29,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,232 +26,261 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yohann69.sing.PadViewModel
+import io.github.yohann69.sing.protocol.LyricLine
+import io.github.yohann69.sing.protocol.PerformanceResult
 import io.github.yohann69.sing.protocol.PlaybackState
+import io.github.yohann69.sing.protocol.SingerScore
+import io.github.yohann69.sing.protocol.voicePalette
 import io.github.yohann69.sing.tr
+import io.github.yohann69.sing.watch
+import io.github.yohann69.sing.watchPlaying
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-/** Home: the song being sung, big lyrics, transport, and one-tap shortcuts into the live panel. */
+/** Seconds into the song right now, for the lyrics to read inside each frame. */
+fun PadViewModel.songSeconds(): Double = state.value.nowPlaying.estimatedPositionMs() / 1000.0
+
+/** Home: the song being sung, big lyrics, the transport dock, and one-tap shortcuts into the live panel. */
 @Composable
-fun StageScreen(vm: PadViewModel, wide: Boolean, openPanel: (LiveTab) -> Unit) {
-    val state by vm.state.collectAsState()
-    val np = state.nowPlaying
+fun StageScreen(vm: PadViewModel, wide: Boolean, visible: () -> Boolean, search: () -> Unit, openPanel: (LiveTab) -> Unit) {
     var prompter by remember { mutableStateOf(false) }
     if (prompter) TeleprompterDialog(vm) { prompter = false }
+    val on by remember { derivedStateOf(visible) }
     var dragged by remember { mutableFloatStateOf(0f) }
-    Box(Modifier.fillMaxSize().pointerInput(Unit) {
-        detectVerticalDragGestures(
-            onDragStart = { dragged = 0f },
-            onDragEnd = { if (dragged < -120f) openPanel(LiveTab.Sync) },
-        ) { _, dy -> dragged += dy }
-    }) {
-        BlobBackground(np.entry?.song?.palette)
-        Row(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                SongHeader(vm) { prompter = true }
+    val playing = vm.watch { it.nowPlaying.entry != null }
+    val gap = if (wide) 20.dp else 12.dp
+    Row(Modifier.fillMaxSize().pointerInput(Unit) {
+        detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = { if (dragged < -120f) openPanel(LiveTab.Sound) }) { _, dy -> dragged += dy }
+    }.padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (!playing) IdleStage(Modifier.weight(1f), search)
+            else {
+                SongHeader(vm, wide) { prompter = true }
                 PartPicker(vm)
-                Box(Modifier.weight(1f).fillMaxWidth().pinchLyrics(vm), contentAlignment = Alignment.Center) { StageLyrics(vm) }
-                SongProgress(vm)
-                if (vm.canControlLive) Transport(vm)
-                QuickTiles(vm, openPanel)
-                Row(Modifier.fillMaxWidth().clickable { openPanel(LiveTab.Sync) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.KeyboardArrowUp, null, tint = Ember.text.copy(alpha = 0.6f))
-                    Text(tr("Swipe up for live settings"), style = MaterialTheme.typography.labelMedium, color = Ember.text.copy(alpha = 0.6f))
-                }
+                Box(Modifier.weight(1f).fillMaxWidth().pinchLyrics(vm), contentAlignment = Alignment.Center) { StageLyrics(vm, wide, on && !prompter) }
             }
-            if (wide) GlassCard(Modifier.width(400.dp).fillMaxHeight()) {
-                Column {
-                    Text(tr("Up next"), style = MaterialTheme.typography.titleMedium)
-                    if (state.queue.isEmpty()) Text(tr("Nobody is queued. Be the first!"), color = Ember.text.copy(alpha = 0.7f))
-                    QueueList(vm, compact = true, Modifier.padding(top = 8.dp))
-                }
-            }
+            Dock(vm, wide, playing, openPanel)
+        }
+        if (wide) UpNext(vm, search)
+    }
+}
+
+/** Nobody sings: the set in full colour, and one thing to do. */
+@Composable
+private fun IdleStage(modifier: Modifier, search: () -> Unit) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(40.dp)).background(Show.night).drawBehind { arches(true, Offset(size.width * 0.92f, size.height * 1.02f), 0.98f) }) {
+        Column(Modifier.align(Alignment.CenterStart).padding(36.dp).fillMaxWidth(0.62f), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            Text(tr("Whose turn is it?"), style = MaterialTheme.typography.displayMedium)
+            Text(tr("Pick a song and the stage is yours."), style = MaterialTheme.typography.bodyLarge, color = Show.muted)
+            BigButton(tr("Find a song"), Icons.Rounded.Search, height = 72.dp, color = Show.butter, onClick = search)
         }
     }
 }
 
 @Composable
-private fun SongHeader(vm: PadViewModel, teleprompter: () -> Unit) {
-    val state by vm.state.collectAsState()
-    val np = state.nowPlaying
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Artwork(vm, np.entry?.song, 64, 14)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(tr(stageLabel(np.state)).uppercase(), style = MaterialTheme.typography.labelSmall, color = Ember.text.copy(alpha = 0.7f))
-            Text(np.entry?.song?.title ?: tr("Nothing playing"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun UpNext(vm: PadViewModel, search: () -> Unit) {
+    val count = vm.watch { it.queue.size }
+    Block(Modifier.width(380.dp).fillMaxHeight(), corner = 36.dp, padding = 18.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(np.entry?.song?.artist ?: tr("Swipe right to search and queue a song"), style = MaterialTheme.typography.bodyMedium, color = Ember.text.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                np.entry?.singers?.forEach { s -> Spacer(Modifier.width(8.dp)); SingerDot(s, 10); Spacer(Modifier.width(4.dp)); Text(s.name, style = MaterialTheme.typography.labelLarge) }
+                Text(tr("Up next"), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                if (count > 0) Box(Modifier.size(44.dp).clip(Forms.cookie).background(Show.butter), contentAlignment = Alignment.Center) { Text("$count", color = Show.ink, fontFamily = FlexWide, fontWeight = FontWeight.Black, fontSize = 17.sp) }
             }
+            if (count == 0) Text(tr("Nobody is queued. Be the first!"), color = Show.muted)
+            QueueList(vm, compact = true, Modifier.weight(1f))
+            SoftButton(tr("Add a song"), Icons.Rounded.Add, Modifier.fillMaxWidth(), height = 60.dp, tint = Show.butter, onClick = search)
         }
-        IconButton(teleprompter) { Icon(Icons.Rounded.Fullscreen, tr("Teleprompter")) }
-    }
-    MyLineBadge(vm, Modifier.padding(top = 8.dp))
-    if (np.state == PlaybackState.preparing) np.entry?.song?.let { s ->
-        LinearProgressIndicator({ (state.preparing(s.id) ?: 0.0).toFloat() }, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun StageLyrics(vm: PadViewModel) {
-    val state by vm.state.collectAsState()
+private fun SongHeader(vm: PadViewModel, wide: Boolean, teleprompter: () -> Unit) {
+    val np = vm.watchPlaying()
+    val e = np.entry ?: return
+    val preparing = vm.watch(e.song.id) { it.preparing(e.song.id) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Artwork(vm, e.song, if (wide) 92 else 64, 24)
+        Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
+            Text(e.song.title, style = if (wide) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val c = when (np.state) { PlaybackState.playing -> Show.mint; PlaybackState.finished -> Show.butter; else -> Show.cream }
+                Text(tr(stageLabel(np.state)), Modifier.clip(RoundedCornerShape(50)).background(c).padding(horizontal = 12.dp, vertical = 4.dp), color = Show.ink, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                if (wide) Text(e.song.artist, style = MaterialTheme.typography.bodyLarge, color = Show.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                e.singers.take(3).forEach { s -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Face(s, 32); if (wide) Text(s.name, style = MaterialTheme.typography.labelLarge) } }
+            }
+        }
+        MyLineBadge(vm, Modifier.padding(end = 10.dp))
+        RoundButton(Icons.Rounded.Fullscreen, tr("Teleprompter"), onClick = teleprompter)
+    }
+    if (np.state == PlaybackState.preparing) FlatBar({ (preparing ?: 0.0).toFloat() }, color = Show.butter)
+}
+
+@Composable
+private fun StageLyrics(vm: PadViewModel, wide: Boolean, visible: Boolean) {
     val lyrics by vm.lyrics.collectAsState()
-    val np = state.nowPlaying
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(33) } }
-    val pos = np.estimatedPositionMs(now) / 1000.0
-    val r = state.result?.takeIf { np.state == PlaybackState.finished }
+    val np = vm.watchPlaying()
+    val r = vm.watch { st -> st.result?.takeIf { st.nowPlaying.state == PlaybackState.finished } }
     val saved by vm.saved.collectAsState()
     val me by vm.singerId.collectAsState()
-    val mine = r?.details?.let { d -> d.firstOrNull { it.padID != null && it.padID == saved?.padID } ?: d.firstOrNull { it.singerID != null && it.singerID == me } }
-    if (r != null && mine != null) { MyResult(r, mine); return }
     if (r != null) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(r.total?.toString() ?: "♪", fontSize = 72.sp, fontWeight = FontWeight.Black)
-            Text(r.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            Text(r.comment, color = Ember.text.copy(alpha = 0.8f), textAlign = TextAlign.Center)
-            Text(r.categories.joinToString("  ·  ") { "${it.name} ${it.value}" }, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-            r.perSinger?.takeIf { it.size > 1 }?.let { parts -> Text(parts.joinToString("  ·  ") { "${it.name} ${it.count}" }, fontWeight = FontWeight.SemiBold) }
-            r.applause?.let { Text("👏 $it", fontWeight = FontWeight.SemiBold) }
-            r.recordingID?.let { id -> RecordingPlayButton(vm, id, r.shareURL) }
-        }
-        return
-    }
-    if (np.entry == null) {
-        Text(tr("Swipe right to find a song, left for tonight"), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = Ember.text.copy(alpha = 0.7f))
+        val mine = myScore(r, saved?.padID, me)
+        if (mine != null) MyResult(r, mine) else SharedResult(vm, r)
         return
     }
     val onlyMine by vm.onlyMyPart.collectAsState()
     vm.partChoice.collectAsState().value
+    val names = vm.watch { it.settings.tv.showSingerNames }
     val myVoice = vm.myVoice()
-    fun other(line: LyricLine?): Boolean {
-        val l = lyrics ?: return false
-        if (!onlyMine || myVoice == null || line == null) return false
-        val agent = line.agent ?: return false
-        return agent != myVoice && l.agents.firstOrNull { it.id == agent }?.isGroup != true
-    }
     val k by vm.lyricScale.collectAsState()
     val l = lyrics
-    if (l != null && l.lines.isNotEmpty()) {
-        ScrollingLyrics(l, pos, 32 * k, state.settings.tv.showSingerNames || myVoice != null, faded = { other(it) })
-    } else {
-        Text(np.currentLine ?: "♪", style = LyricStyle.copy(fontSize = (32 * k).sp, lineHeight = (40 * k).sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
+    val size = ((if (wide) 54f else 34f) * k).sp
+    fun other(line: LyricLine): Boolean {
+        val agent = line.agent ?: return false
+        return onlyMine && myVoice != null && agent != myVoice && l?.agents?.firstOrNull { it.id == agent }?.isGroup != true
     }
+    if (!visible) return
+    if (l != null && l.lines.isNotEmpty()) LyricsStage(l, vm::songSeconds, size, voices = names || myVoice != null, faded = ::other)
+    else Text(np.currentLine ?: "♪", style = LyricStyle.copy(fontSize = size, lineHeight = size * 1.2f), modifier = Modifier.fillMaxWidth())
 }
 
 /** In a duet: which part this device sings, and whether the other part's lines are shown. */
 @Composable
 private fun PartPicker(vm: PadViewModel) {
     val lyrics by vm.lyrics.collectAsState()
-    val state by vm.state.collectAsState()
+    val on = vm.watch { it.nowPlaying.entry != null && it.nowPlaying.state != PlaybackState.finished }
     vm.partChoice.collectAsState().value
     val onlyMine by vm.onlyMyPart.collectAsState()
     val l = lyrics ?: return
-    if (l.voices.size < 2 || state.nowPlaying.entry == null) return
+    if (l.voices.size < 2 || !on) return
     val mine = vm.myVoice()
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(tr("I sing"), style = MaterialTheme.typography.labelLarge, color = Ember.text.copy(alpha = 0.7f))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("I sing"), style = MaterialTheme.typography.labelLarge, color = Show.muted)
         l.voices.forEachIndexed { i, v ->
-            val c = Color(io.github.yohann69.sing.protocol.voicePalette[i % io.github.yohann69.sing.protocol.voicePalette.size])
+            val c = Color(voicePalette[i % voicePalette.size])
             val name = l.agents.firstOrNull { it.id == v }?.name ?: "${tr("Voice")} ${i + 1}"
-            FilterChip(mine == v, { vm.choosePart(v) }, { Text(name) }, leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(c)) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.copy(alpha = 0.3f)))
+            Chip(name, mine == v, color = c, leading = { if (mine != v) Box(Modifier.size(16.dp).clip(CircleShape).background(c)) else Icon(Icons.Rounded.Check, null, Modifier.size(20.dp)) }) { vm.choosePart(v) }
         }
-        FilterChip(onlyMine, { vm.setOnlyMyPart(!onlyMine) }, { Text(tr("Only my lines")) }, enabled = mine != null)
+        Chip(tr("Only my lines"), onlyMine && mine != null, Icons.Rounded.FilterList, color = Show.cream, enabled = mine != null) { vm.setOnlyMyPart(!onlyMine) }
     }
 }
+
+@Composable
+private fun SharedResult(vm: PadViewModel, r: PerformanceResult) {
+    Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(r.total?.toString() ?: "♪", style = MaterialTheme.typography.displayLarge, color = Show.score)
+        Text(r.title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text(r.comment, color = Show.muted, textAlign = TextAlign.Center)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.categories.forEachIndexed { i, c -> Pip("${tr(c.name)} ${c.value}", Show.blocks[i % 4]) } }
+        r.perSinger?.takeIf { it.size > 1 }?.let { parts -> Text(parts.joinToString("  ·  ") { "${it.name} ${it.count}" }, fontWeight = FontWeight.Bold) }
+        r.applause?.let { Text("👏 $it", fontWeight = FontWeight.Bold) }
+        r.recordingID?.let { id -> RecordingPlayButton(vm, id, r.shareURL) }
+    }
+}
+
+/** A small flat label. */
+@Composable
+fun Pip(text: String, color: Color, modifier: Modifier = Modifier) =
+    Text(text, modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 14.dp, vertical = 6.dp), color = Show.ink, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** This device's own result after a song: its score in detail, then everyone's grade. */
 @Composable
-private fun MyResult(r: io.github.yohann69.sing.protocol.PerformanceResult, mine: io.github.yohann69.sing.protocol.SingerScore) {
-    val grow = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(r.entryID) { grow.snapTo(0f); grow.animateTo(1f, androidx.compose.animation.core.tween(1400)) }
-    val tint = mine.colorHex?.let { hexColor(it) } ?: Ember.accentSoft
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun MyResult(r: PerformanceResult, mine: SingerScore) {
+    val tint = mine.colorHex?.let { hexColor(it) } ?: Show.score
+    Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(tr("Your score"), style = MaterialTheme.typography.labelLarge, color = tint)
-            Text("${(mine.total * grow.value).roundToInt()}", fontSize = 84.sp, fontWeight = FontWeight.Black)
-            Text("${tr("Grade")} ${mine.grade}", fontWeight = FontWeight.Bold, color = tint)
-            Text(mine.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            Text(mine.comment, color = Ember.text.copy(alpha = 0.8f), textAlign = TextAlign.Center)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            mine.categories.forEach { c ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr(c.name), Modifier.width(96.dp), style = MaterialTheme.typography.labelLarge)
-                    Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.1f))) {
-                        Box(Modifier.fillMaxWidth(c.value / 100f * grow.value).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(tint))
-                    }
-                    Text("${c.value}", Modifier.width(40.dp), textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
+            Box(Modifier.size(220.dp).clip(Forms.cookie12).background(tint), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${mine.total}", color = Show.ink, style = MaterialTheme.typography.displayLarge)
+                    Text("${tr("Grade")} ${mine.grade}", color = Show.ink, style = MaterialTheme.typography.titleMedium)
                 }
-                if (c.note.isNotBlank()) Text(c.note, style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.6f))
+            }
+            Text(mine.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            Text(mine.comment, color = Show.muted, textAlign = TextAlign.Center)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            mine.categories.forEachIndexed { i, c ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row { Text(tr(c.name), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall); Text("${c.value}", style = MaterialTheme.typography.titleMedium) }
+                    FlatBar({ c.value / 100f }, color = Show.blocks[i % 4])
+                    if (c.note.isNotBlank()) Text(tr(c.note), style = MaterialTheme.typography.bodySmall, color = Show.muted)
+                }
             }
             val others = r.details.orEmpty().filter { it.id != mine.id }
-            if (others.isNotEmpty() || r.total != null) {
-                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.1f))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    r.total?.let { Text("${tr("Together")} $it", fontWeight = FontWeight.Black) }
-                    others.forEach { o -> Text("${o.name} ${o.grade}", fontWeight = FontWeight.SemiBold, color = o.colorHex?.let { hexColor(it) } ?: Ember.text) }
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                r.total?.let { Pip("${tr("Together")} $it", Show.cream) }
+                others.forEach { o -> Pip("${o.name} ${o.grade}", o.colorHex?.let { hexColor(it) } ?: Show.cream) }
             }
         }
     }
 }
 
+/** Transport, progress and the four live settings, always in the same place. */
 @Composable
-private fun SongProgress(vm: PadViewModel) {
-    val state by vm.state.collectAsState()
-    val np = state.nowPlaying
-    val song = np.entry?.song ?: return
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
-    val pos = np.estimatedPositionMs(now)
-    val dur = song.durationMs.coerceAtLeast(1)
-    Column {
-        LinearProgressIndicator({ (pos.toFloat() / dur).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = Color.White, trackColor = Color.White.copy(alpha = 0.15f))
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Text(durationText(pos.coerceIn(0L, dur)), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-            Text("-" + durationText((dur - pos).coerceAtLeast(0L)), style = MaterialTheme.typography.labelSmall)
+private fun Dock(vm: PadViewModel, wide: Boolean, playing: Boolean, open: (LiveTab) -> Unit) {
+    val host = vm.canControlLive
+    Block(Modifier.fillMaxWidth(), corner = 40.dp, padding = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (playing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (host) {
+                    val going = vm.watch { it.nowPlaying.state == PlaybackState.playing }
+                    RoundButton(Icons.Rounded.Replay, tr("Restart")) { vm.transport("restart") }
+                    PlayCookie(going, if (wide) 88.dp else 72.dp, label = tr("Play or pause")) { vm.transport("pause") }
+                    RoundButton(Icons.Rounded.SkipNext, tr("Next song")) { vm.transport("skip") }
+                }
+                SongProgress(vm, Modifier.weight(1f).padding(horizontal = 8.dp))
+            }
+            QuickTiles(vm, open)
         }
     }
 }
 
 @Composable
-private fun Transport(vm: PadViewModel) {
-    val state by vm.state.collectAsState()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalIconButton({ vm.transport("restart") }, Modifier.size(56.dp)) { Icon(Icons.Rounded.Replay, tr("Restart")) }
-        FilledIconButton({ vm.transport("pause") }, Modifier.size(76.dp)) {
-            Icon(if (state.nowPlaying.state == PlaybackState.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, tr("Play or pause"), Modifier.size(40.dp))
+private fun SongProgress(vm: PadViewModel, modifier: Modifier) {
+    val dur = vm.watch { it.nowPlaying.entry?.song?.durationMs }?.coerceAtLeast(1) ?: return
+    val going = vm.watch { it.nowPlaying.state == PlaybackState.playing }
+    var pos by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(going, dur) { while (true) { pos = vm.state.value.nowPlaying.estimatedPositionMs().coerceIn(0, dur); delay(250) } }
+    val seconds by remember { derivedStateOf { pos / 1000 } }
+    Column(modifier) {
+        FlatBar({ pos.toFloat() / dur }, height = 16.dp)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(durationText(seconds * 1000), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Text("-" + durationText(dur - seconds * 1000), style = MaterialTheme.typography.labelLarge, color = Show.muted)
         }
-        FilledTonalIconButton({ vm.transport("skip") }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipNext, tr("Next song")) }
     }
 }
 
-/** Live values at a glance; each tile opens its tab of the live panel. */
+/** Live values at a glance; each tile opens its tab of the live panel, in the same colour. */
 @Composable
 private fun QuickTiles(vm: PadViewModel, open: (LiveTab) -> Unit) {
-    val state by vm.state.collectAsState()
-    val np = state.nowPlaying
-    val p = state.settings.playback
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Tile(Icons.Rounded.Timer, tr("Sync"), if (np.lyricOffsetMs == 0) "0 ms" else "%+d ms".format(np.lyricOffsetMs)) { open(LiveTab.Sync) }
-        Tile(Icons.Rounded.AutoAwesome, tr("Effects"), tr(presetName(p))) { open(LiveTab.Effects) }
-        Tile(Icons.Rounded.MusicNote, tr("Key"), if (np.keyShift == 0) "0" else "%+d".format(np.keyShift)) { open(LiveTab.Key) }
-        Tile(Icons.Rounded.GraphicEq, tr("Guide"), "${(np.guideVocal * 100).roundToInt()}%") { open(LiveTab.Sound) }
+    val np = vm.watchPlaying()
+    val preset = vm.watch { presetName(it.settings.playback) }
+    val wide = isWide
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LiveTab.entries.forEach { t ->
+            val value = when (t) {
+                LiveTab.Sound -> "${(np.guideVocal * 100).roundToInt()} %"
+                LiveTab.Effects -> tr(preset)
+                LiveTab.Sync -> if (np.lyricOffsetMs == 0) "0 ms" else "%+d ms".format(np.lyricOffsetMs)
+                LiveTab.Key -> if (np.keyShift == 0) tr("Original") else "%+d".format(np.keyShift)
+            }
+            Tile(t.icon, tr(if (t == LiveTab.Sound) "Guide" else t.label), value, t.color, wide) { open(t) }
+        }
     }
 }
 
 @Composable
-private fun RowScope.Tile(icon: ImageVector, label: String, value: String, onClick: () -> Unit) {
-    Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.1f)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = Ember.accentSoft)
-        Text(value, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Ember.text.copy(alpha = 0.65f), maxLines = 1)
+private fun RowScope.Tile(icon: ImageVector, label: String, value: String, color: Color, wide: Boolean, onClick: () -> Unit) {
+    val m = Modifier.weight(1f).press(onClick = onClick).clip(RoundedCornerShape(26.dp)).background(color)
+    if (wide) Row(m.height(72.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(28.dp), tint = Show.ink)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(label, color = Show.ink.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text(value, color = Show.ink, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    } else Column(m.padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, Modifier.size(24.dp), tint = Show.ink)
+        Text(value, color = Show.ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -276,23 +293,24 @@ fun stageLabel(s: PlaybackState) = when (s) {
     PlaybackState.finished -> "Bravo!"
 }
 
-/** Compact player shown on the search and queue pages. */
+/** Compact player shown on the search and tonight pages. */
 @Composable
 fun MiniPlayer(vm: PadViewModel, onOpen: () -> Unit) {
-    val state by vm.state.collectAsState()
-    val np = state.nowPlaying
+    val np = vm.watchPlaying()
+    val e = np.entry ?: return
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF2B1F1A)).clickable(onClick = onOpen).padding(8.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp).press(depth = 0.98f, onClick = onOpen).clip(RoundedCornerShape(32.dp)).background(Show.tangerine).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(vm, np.entry?.song, 40, 10)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(np.entry?.song?.title ?: tr("Nothing playing"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(np.currentLine ?: np.entry?.song?.artist ?: tr("Queue a song"), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Artwork(vm, e.song, 56, 22)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(e.song.title, color = Show.ink, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(np.currentLine ?: e.song.artist, color = Show.ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (vm.canControlLive && np.entry != null) {
-            IconButton({ vm.transport("pause") }) { Icon(if (np.state == PlaybackState.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, tr("Play or pause")) }
-            IconButton({ vm.transport("skip") }) { Icon(Icons.Rounded.SkipNext, tr("Next song")) }
+        if (vm.canControlLive) {
+            PlayCookie(np.state == PlaybackState.playing, 56.dp, Show.cream, label = tr("Play or pause")) { vm.transport("pause") }
+            Spacer(Modifier.width(10.dp))
+            RoundButton(Icons.Rounded.SkipNext, tr("Next song"), color = Show.ink) { vm.transport("skip") }
         }
     }
 }

@@ -1,111 +1,122 @@
 package io.github.yohann69.sing.ui
 
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.sin
+import io.github.yohann69.sing.R
 
-/** Ember preset from sing-theme.json, mapped onto Material 3. */
-object Ember {
-    val accent = Color(0xFFF26B1D)
-    val accentSoft = Color(0xFFFF9A57)
-    val background = Color(0xFF0F0A08)
-    val text = Color(0xFFFFF4EC)
-    val blobs = listOf(Color(0xFFFF6A13), Color(0xFFC2264B), Color(0xFFFFB347), Color(0xFF5B1A7A))
+/**
+ * One look for every mode: a variety show's stage. A pine-green night, flat blocks of tangerine, butter, mint and
+ * lilac with dark ink on them, extra-wide headlines and playful shapes. No glow, no glass, no gradient.
+ */
+object Show {
+    val night = Color(0xFF12312B)
+    val deep = Color(0xFF0C241F)
+    val panel = Color(0xFF1B433B)
+    val raised = Color(0xFF28594E)
+    val line = Color(0xFF3E7466)
+    val cream = Color(0xFFFFF3DC)
+    val muted = Color(0xFFB9D0C5)
+    val ink = Color(0xFF10261F)
+
+    val tangerine = Color(0xFFFF8148)
+    val butter = Color(0xFFFFCB47)
+    val mint = Color(0xFF7EE0A1)
+    val lilac = Color(0xFFC7A6FF)
+    val brick = Color(0xFFFF6652)
+
+    /** Points and scores are always butter, right is always mint, wrong is always brick. */
+    val score = butter
+    val right = mint
+    val wrong = brick
+
+    val blocks = listOf(tangerine, butter, mint, lilac, cream)
 }
 
-private val scheme = darkColorScheme(
-    primary = Ember.accent,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF5A2A10),
-    onPrimaryContainer = Ember.accentSoft,
-    secondary = Ember.accentSoft,
-    background = Ember.background,
-    onBackground = Ember.text,
-    surface = Color(0xFF16100D),
-    onSurface = Ember.text,
-    surfaceContainer = Color(0xFF221814),
-    surfaceContainerHigh = Color(0xFF2B1F1A),
-    surfaceContainerHighest = Color(0xFF352620),
-    onSurfaceVariant = Color(0xFFD9C6BB),
-    outlineVariant = Color(0xFF4A3830),
+/** Each part of the app has its own colour; everything else about it is shared. */
+enum class Room(val accent: Color) { Stage(Show.tangerine), Search(Show.butter), Tonight(Show.mint), Stats(Show.tangerine), Quiz(Show.lilac), Settings(Show.cream) }
+
+private fun flex(weight: Int, width: Float, real: Int = weight) =
+    Font(R.font.roboto_flex, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(real), FontVariation.width(width)))
+
+val Flex = FontFamily((400..900 step 100).map { flex(it, 100f) })
+/** The show's voice: headlines, numbers, buttons. */
+val FlexWide = FontFamily(flex(700, 122f), flex(800, 126f), flex(900, 134f, 1000))
+val FlexLyric = FontFamily(flex(800, 108f, 820))
+
+val accent: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.primary
+
+private fun scheme(a: Color) = darkColorScheme(
+    primary = a, onPrimary = Show.ink,
+    primaryContainer = a.copy(alpha = 0.26f).compositeOver(Show.panel), onPrimaryContainer = Show.cream,
+    secondary = a, onSecondary = Show.ink, secondaryContainer = Show.raised, onSecondaryContainer = Show.cream,
+    tertiary = Show.butter, onTertiary = Show.ink, tertiaryContainer = Show.raised, onTertiaryContainer = Show.cream,
+    background = Show.night, onBackground = Show.cream, surface = Show.panel, onSurface = Show.cream,
+    surfaceVariant = Show.raised, onSurfaceVariant = Show.muted, surfaceTint = Color.Transparent,
+    surfaceContainerLowest = Show.deep, surfaceContainerLow = Show.panel, surfaceContainer = Show.panel, surfaceContainerHigh = Show.panel, surfaceContainerHighest = Show.raised,
+    outline = Show.line, outlineVariant = Show.line, error = Show.brick, onError = Show.ink, errorContainer = Show.brick, onErrorContainer = Show.ink,
+    inverseSurface = Show.cream, inverseOnSurface = Show.ink, scrim = Color.Black,
 )
 
-@Composable
-fun SingTheme(content: @Composable () -> Unit) {
-    val base = Typography()
-    MaterialTheme(
-        colorScheme = scheme,
-        typography = base.copy(
-            displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Black),
-            headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-        ),
-        content = { CompositionLocalProvider(LocalContentColor provides Ember.text, content) },
+private val schemes = Room.entries.associateWith { scheme(it.accent) }
+
+private fun type(k: Float): Typography {
+    fun wide(size: Float, w: Int = 900) = TextStyle(fontFamily = FlexWide, fontWeight = FontWeight(w), fontSize = (size * k).sp, lineHeight = (size * k * 1.12f).sp, letterSpacing = (-0.01 * size * k).sp)
+    fun text(size: Float, w: Int) = TextStyle(fontFamily = Flex, fontWeight = FontWeight(w), fontSize = (size * k).sp, lineHeight = (size * k * 1.32f).sp)
+    return Typography(
+        displayLarge = wide(88f), displayMedium = wide(64f), displaySmall = wide(46f),
+        headlineLarge = wide(38f), headlineMedium = wide(32f), headlineSmall = wide(26f),
+        titleLarge = wide(22f, 800), titleMedium = wide(18f, 800), titleSmall = text(16f, 700),
+        bodyLarge = text(18f, 500), bodyMedium = text(16f, 500), bodySmall = text(15f, 500),
+        labelLarge = text(16f, 700), labelMedium = text(14f, 600), labelSmall = text(13f, 600),
     )
 }
 
-val LyricStyle = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+private val tabletType = type(1f)
+private val phoneType = type(0.86f)
+
+@Composable
+fun SingTheme(room: Room = Room.Stage, content: @Composable () -> Unit) {
+    val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    MaterialTheme(
+        colorScheme = schemes.getValue(room),
+        shapes = Shapes(RoundedCornerShape(12.dp), RoundedCornerShape(16.dp), RoundedCornerShape(24.dp), RoundedCornerShape(32.dp), RoundedCornerShape(40.dp)),
+        typography = if (tablet) tabletType else phoneType,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides Show.cream, LocalTextStyle provides MaterialTheme.typography.bodyLarge, content = content)
+    }
+}
+
+/** A landscape tablet, or a phone. */
+val isWide: Boolean @Composable @ReadOnlyComposable get() = LocalConfiguration.current.screenWidthDp >= 840
 
 fun hexColor(hex: String?): Color {
-    if (hex == null) return Ember.accent
-    val s = hex.removePrefix("#")
-    val v = s.toLongOrNull(16) ?: return Ember.accent
+    val s = hex?.removePrefix("#") ?: return Show.tangerine
+    val v = s.toLongOrNull(16) ?: return Show.tangerine
     return if (s.length == 8) Color((v and 0xFF) shl 24 or (v shr 8)) else Color(0xFF000000 or v)
-}
-
-/** Slowly drifting blurred blobs in the artwork colours, like the TV. */
-@Composable
-fun BlobBackground(palette: List<String>?, modifier: Modifier = Modifier) {
-    val colors = palette?.takeIf { it.size >= 3 }?.map(::hexColor) ?: Ember.blobs
-    val t by rememberInfiniteTransition(label = "blobs").animateFloat(
-        0f, (2 * Math.PI).toFloat(),
-        infiniteRepeatable(tween(30_000, easing = LinearEasing), RepeatMode.Restart), label = "t",
-    )
-    val c0 by animateColorAsState(colors[0], tween(1500), label = "c0")
-    val c1 by animateColorAsState(colors[1], tween(1500), label = "c1")
-    val c2 by animateColorAsState(colors[2], tween(1500), label = "c2")
-    Box(modifier.fillMaxSize().background(Ember.background)) {
-        Canvas(Modifier.fillMaxSize().blur(90.dp)) {
-            val u = max(size.width, size.height)
-            fun blob(c: Color, x: Float, y: Float, r: Float) =
-                drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.85f), Color.Transparent), Offset(x, y), r), r, Offset(x, y))
-            blob(c0, size.width * (0.15f + 0.15f * sin(t)), size.height * (0.15f + 0.1f * cos(t)), u * 0.6f)
-            blob(c1, size.width * (0.85f + 0.1f * cos(t * 1.3f)), size.height * (0.3f + 0.15f * sin(t * 0.8f)), u * 0.55f)
-            blob(c2, size.width * (0.4f + 0.2f * sin(t * 0.7f)), size.height * (0.9f + 0.08f * cos(t)), u * 0.6f)
-        }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)))
-    }
 }
 
 /** Dialogs and sheets get their own window, which shows the system bars again unless told not to. */

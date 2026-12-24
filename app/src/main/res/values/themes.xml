@@ -4,6 +4,6 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <color name="ember_bg">#0F0A08</color>
-    <color name="ember_accent">#F26B1D</color>
+    <color name="ember_bg">#12312B</color>
+    <color name="ember_accent">#FF8148</color>
 </resources>

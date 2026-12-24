@@ -63,6 +63,7 @@ import androidx.compose.ui.window.DialogProperties
 import io.github.yohann69.sing.PadViewModel
 import io.github.yohann69.sing.protocol.Singer
 import io.github.yohann69.sing.tr
+import io.github.yohann69.sing.watch
 import kotlinx.coroutines.delay
 
 private val emojis = listOf(
@@ -75,30 +76,35 @@ private val colors = listOf("#FF8A3D", "#7BE07B", "#FFC145", "#B28DFF", "#FF5E3A
 /** Big avatar cards for picking who sings on this device; a full editor to add someone or (hosts, long press) change them. */
 @Composable
 fun SingerPicker(vm: PadViewModel, create: Boolean = false, dismiss: () -> Unit) {
-    val state by vm.state.collectAsState()
+    val singers = vm.watch { it.singers }
+    val pinFor by vm.pinFor.collectAsState()
     val me by vm.singerId.collectAsState()
-    var editing by remember { mutableStateOf<Editing?>(if (create || state.singers.isEmpty()) Editing(null) else null) }
+    var editing by remember { mutableStateOf<Editing?>(if (create || singers.isEmpty()) Editing(null) else null) }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         HideSystemBars()
-        Box(Modifier.fillMaxSize().background(Ember.background.copy(alpha = 0.96f))) {
-            BlobBackground(null)
+        PinDialog(vm)
+        // A PIN was asked and accepted: the profile is picked, nothing left to do here.
+        var asked by remember { mutableStateOf<Long?>(null) }
+        LaunchedEffect(pinFor, me) { if (pinFor != null) asked = pinFor?.id else if (asked != null && me == asked) dismiss() }
+        Box(Modifier.fillMaxSize()) {
+            ShowBackdrop(corner = androidx.compose.ui.geometry.Offset(0f, 1f))
             AnimatedContent(editing, transitionSpec = {
                 if (targetState != null) (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut())
                 else (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
             }, label = "editor") { e ->
                 if (e != null) SingerEditor(vm, e.singer, close = { if (create) dismiss() else editing = null }, done = { if (e.singer == null) dismiss() else editing = null })
-                else Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
+                else Column(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 28.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(tr("Who's singing?"), fontSize = 40.sp, fontWeight = FontWeight.Black)
-                            Text(tr(if (vm.isHost) "Pick yourself. Hold a card to edit it." else "Pick yourself: your songs, scores and voice settings follow you."), color = Ember.text.copy(alpha = 0.7f))
+                            Text(tr("Who's singing?"), style = MaterialTheme.typography.displaySmall)
+                            Text(tr(if (vm.isHost) "Pick yourself. Hold a card to edit it." else "Pick yourself: your songs, scores and voice settings follow you."), color = Show.muted)
                         }
-                        FilledTonalIconButton(dismiss, Modifier.size(56.dp)) { Icon(Icons.Rounded.Close, tr("Close")) }
+                        RoundButton(Icons.Rounded.Close, tr("Close"), size = 64.dp, onClick = dismiss)
                     }
                     Spacer(Modifier.height(20.dp))
                     LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                         item { NewCard { editing = Editing(null) } }
-                        itemsIndexed(state.singers, key = { _, s -> s.id }) { i, s ->
+                        itemsIndexed(singers, key = { _, s -> s.id }) { i, s ->
                             AvatarCard(s, s.id == me, i + 1, onLongClick = if (vm.isHost) ({ editing = Editing(s) }) else null) {
                                 vm.choose(s)
                                 if (s.prefs?.hasPIN != true || vm.isHost) dismiss()
@@ -120,67 +126,51 @@ private fun Appear(index: Int, content: @Composable (Float) -> Unit) {
     content(a.value)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AvatarCard(s: Singer, current: Boolean, index: Int, onLongClick: (() -> Unit)?, onClick: () -> Unit) = Appear(index) { t ->
     val c = hexColor(s.colorHex)
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (current) 1.04f else 1f, label = "scale")
     Column(
-        Modifier.graphicsLayer { alpha = t; scaleX = scale * (0.8f + 0.2f * t); scaleY = scaleX; translationY = (1 - t) * 40f }
-            .clip(RoundedCornerShape(28.dp))
-            .background(if (current) c.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f))
-            .border(if (current) BorderStroke(3.dp, c) else BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), RoundedCornerShape(28.dp))
-            .combinedClickable(onLongClick = onLongClick, onClick = onClick)
-            .padding(vertical = 22.dp, horizontal = 12.dp),
+        Modifier.graphicsLayer { alpha = t.coerceIn(0f, 1f); scaleX = 0.8f + 0.2f * t; scaleY = scaleX }.press(onLongClick = onLongClick, onClick = onClick)
+            .clip(RoundedCornerShape(36.dp)).background(if (current) c else Show.panel).padding(vertical = 22.dp, horizontal = 12.dp).fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val ink = if (current) Show.ink else Show.cream
         Box(contentAlignment = Alignment.Center) {
-            Box(Modifier.size(96.dp).clip(CircleShape).background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.55f)))), contentAlignment = Alignment.Center) {
-                Text(s.emoji ?: s.name.take(1).uppercase(), fontSize = if (s.emoji != null) 46.sp else 40.sp, fontWeight = FontWeight.Black, color = Color(0xFF1A120E))
+            Box(Modifier.size(112.dp).clip(Forms.of(s.id)).background(if (current) Show.cream else c), contentAlignment = Alignment.Center) {
+                Text(s.emoji ?: s.name.take(1).uppercase(), fontSize = 50.sp, fontFamily = FlexWide, fontWeight = FontWeight.Black, color = Show.ink)
             }
-            if (s.prefs?.hasPIN == true) Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(Color(0xFF2A1E18)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Lock, tr("PIN"), Modifier.size(16.dp))
-            }
-            if (current) Box(Modifier.align(Alignment.TopEnd).size(30.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = Color(0xFF1A120E))
+            if (s.prefs?.hasPIN == true) Box(Modifier.align(Alignment.BottomEnd).size(34.dp).clip(CircleShape).background(Show.cream), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Lock, tr("PIN"), Modifier.size(18.dp), tint = Show.ink)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(s.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (current) tr("That's me") else if (s.isGuest == true) tr("Guest") else " ", style = MaterialTheme.typography.labelMedium, color = if (current) c else Ember.text.copy(alpha = 0.6f))
+        Text(s.name, Modifier.padding(top = 12.dp), color = ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (current) tr("That's me") else if (s.isGuest == true) tr("Guest") else " ", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.75f))
     }
 }
 
 @Composable
 private fun NewCard(onClick: () -> Unit) {
-    Column(
-        Modifier.clip(RoundedCornerShape(28.dp)).border(BorderStroke(2.dp, Ember.accentSoft.copy(alpha = 0.6f)), RoundedCornerShape(28.dp))
-            .clickable(onClick = onClick).padding(vertical = 22.dp, horizontal = 12.dp).fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(96.dp).clip(CircleShape).background(Ember.accent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, null, Modifier.size(44.dp), tint = Ember.accentSoft) }
-        Spacer(Modifier.height(12.dp))
-        Text(tr("New singer"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ember.accentSoft)
+    Column(Modifier.press(onClick = onClick).clip(RoundedCornerShape(36.dp)).background(Show.raised).padding(vertical = 22.dp, horizontal = 12.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(112.dp).clip(Forms.cookie).background(accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, null, Modifier.size(56.dp), tint = Show.ink) }
+        Text(tr("New singer"), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(" ", style = MaterialTheme.typography.labelMedium)
     }
 }
 
 /** Create or edit a singer: a live preview on one side, name, emoji, colour and PIN on the other. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SingerEditor(vm: PadViewModel, existing: Singer?, close: () -> Unit, done: () -> Unit) {
-    val state by vm.state.collectAsState()
+    val singers = vm.watch { it.singers }
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var emoji by remember { mutableStateOf(existing?.emoji ?: emojis.random()) }
-    var color by remember { mutableStateOf(existing?.colorHex ?: colors.filter { c -> state.singers.none { it.colorHex.equals(c, true) } }.ifEmpty { colors }.random()) }
+    var color by remember { mutableStateOf(existing?.colorHex ?: colors.filter { c -> singers.none { it.colorHex.equals(c, true) } }.ifEmpty { colors }.random()) }
     val hadPin = existing?.prefs?.hasPIN == true
     var pinOn by remember { mutableStateOf(hadPin) }
     var pin by remember { mutableStateOf("") }
     var other by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val taken = state.singers.any { it.id != existing?.id && it.name.trim().equals(name.trim(), ignoreCase = true) }
+    val taken = singers.any { it.id != existing?.id && it.name.trim().equals(name.trim(), ignoreCase = true) }
     val pinOk = !pinOn || pin.length in 4..6 || (hadPin && pin.isEmpty())
     val canSave = name.isNotBlank() && !taken && pinOk && !saving
     val focus = remember { FocusRequester() }
@@ -199,16 +189,16 @@ private fun SingerEditor(vm: PadViewModel, existing: Singer?, close: () -> Unit,
     }
     val preview = @Composable { m: Modifier, big: Boolean ->
         Column(
-            m.clip(RoundedCornerShape(36.dp)).background(Brush.linearGradient(listOf(c.copy(alpha = 0.55f), c.copy(alpha = 0.12f)))).border(1.dp, c.copy(alpha = 0.6f), RoundedCornerShape(36.dp)).padding(28.dp),
+            m.clip(RoundedCornerShape(44.dp)).background(c).padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Box(Modifier.size(if (big) 180.dp else 110.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }.clip(CircleShape).background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.6f)))), contentAlignment = Alignment.Center) {
-                Text(emoji, fontSize = if (big) 92.sp else 56.sp)
+            Box(Modifier.size(if (big) 220.dp else 96.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }.clip(existing?.let { Forms.of(it.id) } ?: Forms.cookie).background(Show.cream), contentAlignment = Alignment.Center) {
+                Text(emoji, fontSize = if (big) 104.sp else 46.sp)
             }
             Spacer(Modifier.height(18.dp))
-            Text(name.ifBlank { tr("Your name") }, fontSize = if (big) 38.sp else 28.sp, fontWeight = FontWeight.Black, color = if (name.isBlank()) Ember.text.copy(alpha = 0.4f) else Ember.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(tr(if (existing == null) "New singer" else "Editing"), color = Ember.text.copy(alpha = 0.7f))
-            if (pinOn) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp)); Text(" " + tr("Protected by a PIN"), style = MaterialTheme.typography.labelMedium) }
+            Text(name.ifBlank { tr("Your name") }, style = if (big) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, color = if (name.isBlank()) Show.ink.copy(alpha = 0.45f) else Show.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tr(if (existing == null) "New singer" else "Editing"), color = Show.ink.copy(alpha = 0.75f))
+            if (pinOn) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp), tint = Show.ink); Text(" " + tr("Protected by a PIN"), color = Show.ink, style = MaterialTheme.typography.labelMedium) }
         }
     }
     val form = @Composable { m: Modifier ->
@@ -223,8 +213,7 @@ private fun SingerEditor(vm: PadViewModel, existing: Singer?, close: () -> Unit,
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 emojis.forEach { e ->
                     val on = e == emoji
-                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(if (on) c.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f))
-                        .border(if (on) 2.dp else 0.dp, if (on) c else Color.Transparent, RoundedCornerShape(16.dp)).clickable { emoji = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 26.sp) }
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(if (on) c else Show.panel).clickable { emoji = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 26.sp) }
                 }
                 OutlinedTextField(other, { v -> other = v; graphemes(v).lastOrNull()?.let { emoji = it } }, Modifier.width(150.dp).height(52.dp), placeholder = { Text(tr("Other"), style = MaterialTheme.typography.bodySmall) }, singleLine = true, shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.titleMedium)
             }
@@ -232,20 +221,14 @@ private fun SingerEditor(vm: PadViewModel, existing: Singer?, close: () -> Unit,
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 colors.forEach { h ->
                     val on = h.equals(color, true)
-                    val used = state.singers.any { it.id != existing?.id && it.colorHex.equals(h, true) }
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(hexColor(h)).border(if (on) 3.dp else 0.dp, Color.White, CircleShape).clickable { color = h }, contentAlignment = Alignment.Center) {
-                        if (on) Icon(Icons.Rounded.Check, null, tint = Color(0xFF1A120E))
-                        else if (used) Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF1A120E).copy(alpha = 0.5f)))
+                    val used = singers.any { it.id != existing?.id && it.colorHex.equals(h, true) }
+                    Box(Modifier.size(56.dp).press(depth = 0.85f) { color = h }.clip(if (on) Forms.cookie else CircleShape).background(hexColor(h)), contentAlignment = Alignment.Center) {
+                        if (on) Icon(Icons.Rounded.Check, null, tint = Show.ink)
+                        else if (used) Box(Modifier.size(8.dp).clip(CircleShape).background(Show.ink.copy(alpha = 0.5f)))
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(tr("PIN"), fontWeight = FontWeight.Bold)
-                    Text(tr("Only this person can pick this profile."), style = MaterialTheme.typography.bodySmall, color = Ember.text.copy(alpha = 0.65f))
-                }
-                Switch(pinOn, { pinOn = it; if (!it) pin = "" })
-            }
+            ToggleRow(tr("PIN"), pinOn, detail = tr("Only this person can pick this profile."), icon = Icons.Rounded.Lock) { pinOn = it; if (!it) pin = "" }
             AnimatedVisibility(pinOn) {
                 OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(6) }, Modifier.width(220.dp), label = { Text(tr(if (hadPin) "New PIN (optional)" else "4 to 6 digits")) }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), shape = RoundedCornerShape(18.dp))
@@ -254,18 +237,15 @@ private fun SingerEditor(vm: PadViewModel, existing: Singer?, close: () -> Unit,
     }
     val buttons = @Composable {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(close, Modifier.height(56.dp)) { Text(tr("Cancel")) }
-            Button(::save, Modifier.height(56.dp), enabled = canSave, colors = ButtonDefaults.buttonColors(containerColor = c, contentColor = Color(0xFF1A120E))) {
-                if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1A120E)) else Icon(Icons.Rounded.Check, null)
-                Spacer(Modifier.width(8.dp)); Text(tr(if (existing == null) "That's me" else "Save"), fontWeight = FontWeight.Bold)
-            }
+            SoftButton(tr("Cancel"), height = 64.dp, onClick = close)
+            BigButton(if (saving) "…" else tr(if (existing == null) "That's me" else "Save"), Icons.Rounded.Check, height = 64.dp, color = c, enabled = canSave) { save() }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
         if (maxWidth >= 760.dp) Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             preview(Modifier.weight(0.42f).fillMaxHeight(), true)
             Column(Modifier.weight(0.58f).fillMaxHeight()) {
-                Text(tr(if (existing == null) "New singer" else "Edit singer"), fontSize = 32.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 12.dp))
+                Text(tr(if (existing == null) "New singer" else "Edit singer"), style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(bottom = 12.dp))
                 form(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.CenterEnd) { buttons() }
             }
@@ -278,7 +258,7 @@ private fun SingerEditor(vm: PadViewModel, existing: Singer?, close: () -> Unit,
 }
 
 @Composable
-private fun Label(t: String) = Text(t, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Ember.accentSoft)
+private fun Label(t: String) = Text(t, style = MaterialTheme.typography.titleLarge)
 
 private fun graphemes(s: String): List<String> {
     val it = java.text.BreakIterator.getCharacterInstance()
