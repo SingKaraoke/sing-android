@@ -83,7 +83,8 @@ class PhoneMicSender(private val context: Context) {
                     var sum = 0.0
                     for (s in pcm) { buf.putShort(s); sum += s.toDouble() * s }
                     level = (kotlin.math.sqrt(sum / pcm.size) / 32768.0 * 6).toFloat().coerceAtMost(1f)
-                    socket.send(DatagramPacket(buf.array(), buf.position(), addr, port))
+                    // The Wi-Fi may be away for a moment: that packet is lost, the mic goes on.
+                    try { socket.send(DatagramPacket(buf.array(), buf.position(), addr, port)) } catch (_: java.io.IOException) { }
                 }
             } finally {
                 rec.stop(); rec.release(); socket.close()
