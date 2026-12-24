@@ -36,6 +36,9 @@ import io.ktor.http.isSuccess
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -195,11 +198,19 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
 
     fun artworkUrl(id: Long) = "${endpoint.base}/v1/songs/$id/artwork?token=${Uri.encode(token ?: "")}"
 
-    private val pending = Channel<String>(Channel.BUFFERED)
-    fun send(message: String) { pending.trySend(message) }
+    private val pending = Channel<String>(Channel.UNLIMITED)
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    @Volatile var online = false
+        private set
 
-    /** Keeps the live socket open, reconnecting with backoff; every message lands in [onMessage]. */
-    fun runLive(scope: CoroutineScope, onStatus: (Boolean) -> Unit, onMessage: (ServerMessage) -> Unit): Job = scope.launch {
+    /** False when the Mac is out of reach: a command is never kept to fire minutes later. */
+    fun send(message: String): Boolean = online && pending.trySend(message).isSuccess
+
+    /** The network or the app came back: try again now instead of waiting for the next attempt. */
+    fun reconnectNow() { wake.trySend(Unit) }
+
+    /** Keeps the live socket open, reconnecting fast; messages are decoded off the main thread and land in [onMessage] on it, in order. */
+    fun runLive(scope: CoroutineScope, onStatus: (Boolean) -> Unit, onMessage: (ServerMessage) -> Unit): Job = scope.launch(Dispatchers.Default) {
         var attempt = 0
         val wsHost = if (endpoint.host.contains(':')) "[${endpoint.host}]" else endpoint.host
         while (isActive) {
@@ -207,20 +218,25 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
                 http.webSocket("ws://$wsHost:${endpoint.port + 1}/v1/live") {
                     send(Frame.Text(ClientMessage.auth(token ?: "")))
                     attempt = 0
-                    onStatus(true)
+                    while (pending.tryReceive().isSuccess) Unit
+                    online = true
+                    withContext(Dispatchers.Main.immediate) { onStatus(true) }
                     val sender = launch { for (m in pending) send(Frame.Text(m)) }
                     try {
                         for (frame in incoming) {
-                            if (frame is Frame.Text) ServerMessage.parse(frame.readText())?.let(onMessage)
+                            if (frame is Frame.Text) ServerMessage.parse(frame.readText())?.let { withContext(Dispatchers.Main.immediate) { onMessage(it) } }
                         }
                     } finally {
+                        online = false
                         sender.cancel()
                     }
                 }
             }
-            onStatus(false)
+            online = false
+            if (!isActive) break
+            withContext(Dispatchers.Main.immediate) { onStatus(false) }
+            withTimeoutOrNull(min(3_000L, 200L * (1L shl min(attempt, 4)))) { wake.receive() }
             attempt++
-            delay(min(10_000L, 500L * (1L shl min(attempt, 5))))
         }
     }
 

@@ -23,6 +23,20 @@ import io.github.yohann69.sing.protocol.AppMode
 import io.github.yohann69.sing.protocol.QuizState
 import io.github.yohann69.sing.protocol.QuizStats
 import io.github.yohann69.sing.protocol.QuizTranscript
+import io.github.yohann69.sing.protocol.NowPlaying
+import io.github.yohann69.sing.protocol.PlaybackState
+import android.net.ConnectivityManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,13 +69,20 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     val phoneMicOn: StateFlow<Boolean> = _phoneMicOn.asStateFlow()
 
     /** Uses this phone as a wireless mic through the Mac's speakers. */
-    fun togglePhoneMic() = viewModelScope.launch {
-        if (_phoneMicOn.value) {
-            phoneMic.stop(); _phoneMicOn.value = false
-            runCatching { client?.stopPhoneMic() }
-            return@launch
+    fun togglePhoneMic() = setPhoneMic(!_phoneMicOn.value)
+
+    private val micLock = Mutex()
+
+    private fun setPhoneMic(on: Boolean) = viewModelScope.launch {
+        micLock.withLock {
+            if (on == _phoneMicOn.value) return@withLock
+            if (on) startPhoneMic(announce = true)
+            else {
+                _phoneMicOn.value = false
+                withContext(Dispatchers.IO) { phoneMic.stop() }
+                runCatching { client?.stopPhoneMic() }
+            }
         }
-        startPhoneMic(announce = true)
     }
 
     private var micSentFor: io.github.yohann69.sing.protocol.PhoneMicStart? = null
@@ -72,7 +93,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { client?.startPhoneMic(start) }
             .onSuccess { s ->
                 if (s != null) {
-                    phoneMic.start(host, s.port, s.key, s.sampleRate); _phoneMicOn.value = true; micSentFor = start
+                    withContext(Dispatchers.IO) { phoneMic.start(host, s.port, s.key, s.sampleRate) }; _phoneMicOn.value = true; micSentFor = start
                     if (announce) showToast("This phone is now a mic. Keep it away from the speakers.")
                 }
             }
@@ -83,7 +104,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     private fun syncPhoneMic() {
         if (!_phoneMicOn.value) return
         val now = io.github.yohann69.sing.protocol.PhoneMicStart(_singer.value, myVoice())
-        if (now != micSentFor) { micSentFor = now; viewModelScope.launch { startPhoneMic(announce = false) } }
+        if (now != micSentFor) { micSentFor = now; viewModelScope.launch { micLock.withLock { if (_phoneMicOn.value) startPhoneMic(announce = false) } } }
     }
 
     /** This device's own mic source on the Mac. */
@@ -123,7 +144,10 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         it.copy(playback = it.playback.copy(mutedMicSources = if (id in m) m - id else m + id))
     }
 
-    override fun onCleared() { phoneMic.stop(); super.onCleared() }
+    override fun onCleared() {
+        network?.let { runCatching { getApplication<Application>().getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        phoneMic.stop(); super.onCleared()
+    }
 
     // MARK: La Suite !
 
@@ -140,13 +164,21 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The player's device is their mic: turn it on unless the Mac listens to another mic for them. */
     fun quizMicOn(q: QuizState, playerID: String) {
-        if (!_phoneMicOn.value && q.player(playerID)?.micSourceID == null && q.recognition?.typingOnly != true) togglePhoneMic()
+        if (!_phoneMicOn.value && q.player(playerID)?.micSourceID == null && q.recognition?.typingOnly != true) setPhoneMic(true)
     }
 
     /** Isolated during the shared song: this device hears nothing. */
-    fun quizMicOff() { if (_phoneMicOn.value) togglePhoneMic() }
+    fun quizMicOff() { setPhoneMic(false) }
 
-    fun quiz(message: String) { client?.send(message) }
+    fun quiz(message: String) { send(message) }
+
+    /** Every command goes through here, so a lost connection says so at once. */
+    private fun send(message: String): Boolean {
+        val ok = client?.send(message) == true
+        if (!ok) { client?.reconnectNow(); showToast("Reconnecting…") }
+        return ok
+    }
+
     fun setMode(mode: AppMode) = quiz(ClientMessage.setMode(mode))
     suspend fun quizStats(): QuizStats? = runCatching { client?.quizStats() }.getOrNull()
     private val _update = MutableStateFlow<String?>(null)
@@ -157,12 +189,19 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     /** Clock sync, update check and a battery report every minute. */
     private fun afterConnect() {
         viewModelScope.launch {
-            val t0 = System.currentTimeMillis()
-            val info = runCatching { client?.info() }.getOrNull() ?: return@launch
-            val t1 = System.currentTimeMillis()
-            info.time?.let { io.github.yohann69.sing.protocol.Clock.offsetMs = it.toLong() - (t0 + t1) / 2 }
+            // The quickest of a few round trips gives the closest clock: lyrics and the score show follow it.
+            var best = Long.MAX_VALUE
+            var info: io.github.yohann69.sing.protocol.ServerInfo? = null
+            repeat(5) {
+                val t0 = System.currentTimeMillis()
+                val i = runCatching { client?.info() }.getOrNull() ?: return@repeat
+                val t1 = System.currentTimeMillis()
+                info = i
+                if (t1 - t0 < best) { best = t1 - t0; i.time?.let { io.github.yohann69.sing.protocol.Clock.offsetMs = it.toLong() - (t0 + t1) / 2 } }
+            }
+            val latest = info ?: return@launch
             val mine = getApplication<Application>().packageManager.getPackageInfo(getApplication<Application>().packageName, 0).versionName ?: "0"
-            if (newer(info.appVersion, mine)) _update.value = "The Mac runs Sing! ${info.appVersion}. Get the new app from ${_saved.value?.endpoint?.base}/sing.apk"
+            if (newer(latest.appVersion, mine)) _update.value = "The Mac runs Sing! ${latest.appVersion}. Get the new app from ${_saved.value?.endpoint?.base}/sing.apk"
         }
         statusJob?.cancel()
         statusJob = viewModelScope.launch {
@@ -240,9 +279,11 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         }.apply()
     }
 
-    val isHost get() = _saved.value?.role == PadRole.host
+    val isHost get() = role == PadRole.host
+    private var role by mutableStateOf(_saved.value?.role)
+    private var guestsLive by mutableStateOf(true)
     /** Transport, volumes, effects, sync, key and queue: hosts, and guests when the owner allows it. */
-    val canControlLive get() = isHost || _state.value.settings.privacy.guestsControlLive
+    val canControlLive get() = isHost || guestsLive
 
     private val _lyricScale = MutableStateFlow(prefs.getFloat("lyricScale", 1f))
     val lyricScale: StateFlow<Float> = _lyricScale.asStateFlow()
@@ -255,7 +296,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { SingClient(endpoint).pair(code, Build.MODEL ?: "Android", "android") }
             .onSuccess { r ->
                 val s = Saved(endpoint.copy(name = r.server.name), r.token, r.role, r.padID)
-                persist(s); _saved.value = s; connect(); onDone(null)
+                persist(s); _saved.value = s; role = s.role; connect(); onDone(null)
             }
             .onFailure { onDone(it.message ?: "Could not reach the Mac") }
     }
@@ -325,12 +366,12 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     fun disconnect() {
         notifier.clear()
         live?.cancel(); client?.close(); client = null
-        persist(null); prefs.edit().putString("translate", _language.value).apply(); _saved.value = null; _state.value = LiveState(); _connected.value = false
+        persist(null); prefs.edit().putString("translate", _language.value).apply(); _saved.value = null; role = null; _state.value = LiveState(); _connected.value = false
     }
 
     private fun handle(m: ServerMessage) {
         when (m) {
-            is ServerMessage.State -> { _state.value = m.state; refreshLyrics(); notifier.update(m.state, _singer.value, true); syncPhoneMic() }
+            is ServerMessage.State -> { _state.value = m.state; guestsLive = m.state.settings.privacy.guestsControlLive; refreshLyrics(); notifier.update(m.state, _singer.value, true); syncPhoneMic() }
             is ServerMessage.Position -> _state.update { it.copy(nowPlaying = it.nowPlaying.copy(positionMs = m.positionMs, positionAt = m.at)) }
             is ServerMessage.Progress -> _state.update {
                 val map = it.preparingByID.toMutableMap()
@@ -398,11 +439,11 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun enqueue(song: SongSummary, singers: List<Long>, playNext: Boolean, battle: Boolean = false) {
-        client?.send(ClientMessage.enqueue(song.id, singers, playNext, battle && singers.size >= 2))
+        if (!send(ClientMessage.enqueue(song.id, singers, playNext, battle && singers.size >= 2))) return
         showToast(if (playNext) "${song.title} plays next" else "${song.title} added to the queue")
     }
 
-    fun dismissRequest(id: String) = client?.send(ClientMessage.dismissRequest(id))
+    fun dismissRequest(id: String) { send(ClientMessage.dismissRequest(id)) }
 
     fun replay(recording: Long) = viewModelScope.launch {
         runCatching { client?.replayRecording(recording) }.onSuccess { showToast("Playing it on the TV") }.onFailure { showToast(it.message ?: "Could not replay") }
@@ -414,25 +455,43 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun request(track: CatalogTrack) {
-        client?.send(ClientMessage.request(track, listOfNotNull(_singer.value)))
+        if (!send(ClientMessage.request(track, listOfNotNull(_singer.value)))) return
         showToast("${tr("Requested")} ${track.title}")
     }
 
-    fun remove(entryID: String) = client?.send(ClientMessage.remove(entryID))
-    fun move(entryID: String, to: Int) = client?.send(ClientMessage.move(entryID, to))
-    fun transport(cmd: String) = client?.send(ClientMessage.transport(cmd))
-    fun guideVocal(v: Double) = client?.send(ClientMessage.setGuideVocal(v))
-    fun setKey(k: Int) = client?.send(ClientMessage.setKey(k.coerceIn(-6, 6)))
-    fun setLyricOffset(ms: Int) = client?.send(ClientMessage.setLyricOffset(ms.coerceIn(-5000, 5000)))
+    /** Shows the change here at once; the Mac's own state confirms it a moment later. */
+    private fun play(change: (NowPlaying) -> NowPlaying) = _state.update { it.copy(nowPlaying = change(it.nowPlaying)) }
+
+    fun remove(entryID: String) { if (send(ClientMessage.remove(entryID))) _state.update { st -> st.copy(queue = st.queue.filter { it.id != entryID }) } }
+    fun move(entryID: String, to: Int) {
+        if (send(ClientMessage.move(entryID, to))) _state.update { st ->
+            val e = st.queue.firstOrNull { it.id == entryID } ?: return@update st
+            st.copy(queue = (st.queue - e).toMutableList().apply { add(to.coerceIn(0, size), e) })
+        }
+    }
+    fun transport(cmd: String) {
+        if (!send(ClientMessage.transport(cmd)) || cmd != "pause") return
+        play {
+            val at = (System.currentTimeMillis() + io.github.yohann69.sing.protocol.Clock.offsetMs).toDouble()
+            when (it.state) {
+                PlaybackState.playing -> it.copy(state = PlaybackState.paused, positionMs = it.estimatedPositionMs(), positionAt = at)
+                PlaybackState.paused -> it.copy(state = PlaybackState.playing, positionAt = at)
+                else -> it
+            }
+        }
+    }
+    fun guideVocal(v: Double) { if (send(ClientMessage.setGuideVocal(v))) play { it.copy(guideVocal = v) } }
+    fun setKey(k: Int) { val n = k.coerceIn(-6, 6); if (send(ClientMessage.setKey(n))) play { it.copy(keyShift = n) } }
+    fun setLyricOffset(ms: Int) { val n = ms.coerceIn(-5000, 5000); if (send(ClientMessage.setLyricOffset(n))) play { it.copy(lyricOffsetMs = n) } }
     /** Loops [count] lyric lines from the one being sung, for practice. */
     fun loopLines(count: Int) {
         val l = _lyrics.value ?: return
         val t = _state.value.nowPlaying.estimatedPositionMs() / 1000.0
         val i = l.lineIndex(t) ?: l.lines.indexOfFirst { it.start > t }.takeIf { it >= 0 } ?: return
         val last = minOf(l.lines.size - 1, i + count - 1)
-        client?.send(ClientMessage.setLoop(((l.lines[i].start - 1.0).coerceAtLeast(0.0) * 1000).toInt(), ((l.lines[last].end + 0.6) * 1000).toInt()))
+        send(ClientMessage.setLoop(((l.lines[i].start - 1.0).coerceAtLeast(0.0) * 1000).toInt(), ((l.lines[last].end + 0.6) * 1000).toInt()))
     }
-    fun stopLoop() = client?.send(ClientMessage.setLoop(null, null))
+    fun stopLoop() { send(ClientMessage.setLoop(null, null)) }
 
     fun humSearch(file: java.io.File, onResult: (List<SongSummary>) -> Unit) = viewModelScope.launch {
         runCatching { client?.humSearch(file.readBytes()) }.onSuccess { onResult(it ?: emptyList()) }.onFailure { showToast(it.message ?: "Could not search") }
@@ -441,15 +500,36 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     /** How late the mic hears the speakers, used by the Mac to line the voice up with the pitch guide. */
     fun setVoiceDelay(ms: Double) = updateSettings { it.copy(playback = it.playback.copy(roundTripLatencyMs = ms.coerceIn(0.0, 600.0))) }
 
-    fun setTempo(t: Double) = client?.send(ClientMessage.setTempo(t.coerceIn(0.75, 1.25)))
+    fun setTempo(t: Double) { send(ClientMessage.setTempo(t.coerceIn(0.75, 1.25))) }
     fun updateSettings(change: (SingSettings) -> SingSettings) {
         val s = change(_state.value.settings)
-        _state.update { it.copy(settings = s) }
-        client?.send(ClientMessage.updateSettings(s))
+        if (send(ClientMessage.updateSettings(s))) _state.update { it.copy(settings = s) }
     }
 
     // Last, so every flow above exists before the connection starts using them.
+    private var network: ConnectivityManager.NetworkCallback? = null
+
+    /** The app is on screen again, or the Wi-Fi is back. */
+    fun wake() { if (!_connected.value) client?.reconnectNow() }
+
     init {
         if (_saved.value != null) connect()
+        val cb = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(network: android.net.Network) = wake() }
+        runCatching { app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(cb); network = cb }
     }
 }
+
+/**
+ * One part of the live state. The screen redraws only when that part really changes, not on every message from the
+ * Mac (positions, progress and meters arrive many times a second).
+ */
+@Composable
+fun <T> PadViewModel.watch(key: Any? = null, pick: (LiveState) -> T): T {
+    val held = remember(this, key) { mutableStateOf(pick(state.value), structuralEqualityPolicy()) }
+    LaunchedEffect(this, key) { state.collect { held.value = pick(it) } }
+    return held.value
+}
+
+/** The song on stage without its moving position: read the position from `state` while drawing. */
+@Composable
+fun PadViewModel.watchPlaying(): NowPlaying = watch { it.nowPlaying.copy(positionMs = 0, positionAt = 0.0) }
