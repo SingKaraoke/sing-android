@@ -70,6 +70,8 @@ fun StageScreen(vm: PadViewModel, wide: Boolean, visible: () -> Boolean, search:
 private fun IdleStage(vm: PadViewModel, modifier: Modifier, search: () -> Unit) {
     // Songs wait but nothing plays: back from the quiz, or Sing! was reopened on the Mac.
     val first = vm.watch { it.queue.firstOrNull() }.takeIf { vm.canControlLive }
+    var checking by remember { mutableStateOf(false) }
+    if (checking) SoundCheckDialog(vm) { checking = false }
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(40.dp)).background(Show.night).drawBehind { arches(true, Offset(size.width, size.height), if (size.width > size.height) 0.72f else 0.5f) }) {
         Column(Modifier.align(Alignment.TopStart).padding(if (isWide) 28.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             val title = if (isWide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall
@@ -83,11 +85,15 @@ private fun IdleStage(vm: PadViewModel, modifier: Modifier, search: () -> Unit) 
                     }
                 }
                 BigButton(tr("Let's go!"), Icons.Rounded.PlayArrow, height = 88.dp, color = Show.butter) { vm.transport("play") }
-                SoftButton(tr("Find a song"), Icons.Rounded.Search, onClick = search)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SoftButton(tr("Find a song"), Icons.Rounded.Search, onClick = search)
+                    if (vm.isHost) SoftButton(tr("Sound check"), Icons.Rounded.GraphicEq) { checking = true }
+                }
             } else {
                 Text(tr("Whose turn is it?"), style = title)
                 Text(tr("Pick a song and the stage is yours."), style = MaterialTheme.typography.bodyLarge, color = Show.muted)
                 BigButton(tr("Find a song"), Icons.Rounded.Search, height = 72.dp, color = Show.butter, onClick = search)
+                if (vm.isHost) SoftButton(tr("Sound check"), Icons.Rounded.GraphicEq) { checking = true }
             }
         }
     }
@@ -258,7 +264,9 @@ private fun SongProgress(vm: PadViewModel, modifier: Modifier) {
     LaunchedEffect(going, dur) { while (true) { pos = vm.state.value.nowPlaying.estimatedPositionMs().coerceIn(0, dur); delay(250) } }
     val seconds by remember { derivedStateOf { pos / 1000 } }
     Column(modifier) {
-        FlatBar({ pos.toFloat() / dur }, height = 16.dp)
+        // The song jumps when the finger lets go, not at every step of the drag.
+        if (vm.canControlLive) ShowSlider(pos.toFloat() / dur, Modifier.fillMaxWidth(), height = 40.dp, label = tr("Position in the song"), live = false) { v -> pos = (v * dur).toLong(); vm.seek(pos) }
+        else FlatBar({ pos.toFloat() / dur }, height = 16.dp)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Text(durationText(seconds * 1000), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             Text("-" + durationText(dur - seconds * 1000), style = MaterialTheme.typography.labelLarge, color = Show.muted)

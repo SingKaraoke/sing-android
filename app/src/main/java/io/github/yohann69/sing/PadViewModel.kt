@@ -508,7 +508,33 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { onDone(it.message) }
     }
 
+    /** A song that is already waiting in the queue: added a second time only if the person really wants it. */
+    data class Again(val song: SongSummary, val place: Int, val singers: String, val add: () -> Unit)
+    private val _again = MutableStateFlow<Again?>(null)
+    val again: StateFlow<Again?> = _again.asStateFlow()
+    fun dismissAgain() { _again.value = null }
+
     fun enqueue(song: SongSummary, singers: List<Long>, playNext: Boolean, battle: Boolean = false) {
+        val place = _state.value.queue.indexOfFirst { it.song.id == song.id }
+        if (place < 0) return addToQueue(song, singers, playNext, battle)
+        _again.value = Again(song, place + 1, _state.value.queue[place].singers.joinToString(" & ") { it.name }) { addToQueue(song, singers, playNext, battle) }
+    }
+
+    fun seek(ms: Long) {
+        if (send(ClientMessage.seek(ms))) play { it.copy(positionMs = ms, positionAt = (System.currentTimeMillis() + io.github.yohann69.sing.protocol.Clock.offsetMs).toDouble()) }
+    }
+
+    fun endParty() { send(ClientMessage.endParty()) }
+
+    fun editSong(id: Long, s: io.github.yohann69.sing.protocol.SongInfo) = viewModelScope.launch {
+        runCatching { client?.editSong(id, s) }.onSuccess { showToast("Song corrected") }.onFailure { showToast(reason(it, "Could not save")) }
+    }
+
+    fun removeSong(id: Long) = viewModelScope.launch {
+        runCatching { client?.removeSong(id) }.onSuccess { showToast("Song removed from the library") }.onFailure { showToast(reason(it, "Could not remove the song")) }
+    }
+
+    private fun addToQueue(song: SongSummary, singers: List<Long>, playNext: Boolean, battle: Boolean) {
         if (!send(ClientMessage.enqueue(song.id, singers, playNext, battle && singers.size >= 2))) return
         showToast(if (playNext) "${song.title} plays next" else "${song.title} added to the queue")
     }

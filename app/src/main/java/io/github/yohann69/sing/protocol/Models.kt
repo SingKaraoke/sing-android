@@ -211,7 +211,18 @@ data class SingerScore(
 data class PhoneMicStart(val singerID: Long? = null, val voice: String? = null)
 
 @Serializable
-data class QueueSettings(val fairRotation: Boolean = true, val autoFill: Boolean = false, val guestsCanQueue: Boolean = true, val guestsCanRemoveOwn: Boolean = true, val maxQueuedPerSinger: Int = 0)
+data class QueueSettings(val fairRotation: Boolean = true, val autoFill: Boolean = false, val guestsCanQueue: Boolean = true, val guestsCanRemoveOwn: Boolean = true, val maxQueuedPerSinger: Int = 0, val readyFirst: Boolean = true)
+
+/** What a host may correct on a song of the library. */
+@Serializable
+data class SongInfo(val title: String, val artist: String, val album: String? = null, val year: Int? = null, val genre: String? = null)
+
+/** One look at everything before the party: the speakers, the TV and every mic. */
+@Serializable
+data class SoundCheck(val outputName: String? = null, val outputKind: String? = null, val musicVolume: Double = 1.0, val tvOn: Boolean = false, val mics: List<Mic> = emptyList()) {
+    @Serializable
+    data class Mic(val id: String, val name: String, val heard: Boolean = false, val level: Float = 0f, val problem: String? = null)
+}
 
 val micPresets = listOf("natural" to "Natural", "studio" to "Studio", "hall" to "Concert hall", "stadium" to "Stadium", "echo" to "Echo", "radio" to "Radio")
 
@@ -582,6 +593,8 @@ object ClientMessage {
     fun updateSettings(s: SingSettings, base: SingSettings) = buildJsonObject { put("type", "updateSettings"); put("data", enc(s)); put("base", enc(base)) }.toString()
     fun request(track: CatalogTrack, singerIDs: List<Long>) =
         msg("request", buildJsonObject { put("track", enc(track)); put("singerIDs", enc(singerIDs)) })
+    fun seek(ms: Long) = msg("seek", buildJsonObject { put("positionMs", ms) })
+    fun endParty() = msg("endParty", null)
     fun dismissRequest(id: String) = msg("dismissRequest", buildJsonObject { put("entryID", id) })
     fun setKey(semitones: Int) = msg("setKey", buildJsonObject { put("semitones", semitones) })
     fun setTempo(v: Double) = msg("setTempo", buildJsonObject { put("value", v) })

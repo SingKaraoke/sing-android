@@ -171,3 +171,69 @@ fun SongSettingsDialog(vm: PadViewModel, songId: Long, dismiss: () -> Unit) {
         }
     }) { s?.let { v -> vm.saveSongSettings(songId, v) } }
 }
+
+/** Corrects the title, artist, album, year or genre of a song, or takes it out of the library. */
+@Composable
+fun SongInfoDialog(vm: PadViewModel, song: io.github.yohann69.sing.protocol.SongSummary, dismiss: () -> Unit, gone: () -> Unit) {
+    var title by remember { mutableStateOf(song.title) }
+    var artist by remember { mutableStateOf(song.artist) }
+    var album by remember { mutableStateOf(song.album.orEmpty()) }
+    var year by remember { mutableStateOf(song.year?.toString().orEmpty()) }
+    var genre by remember { mutableStateOf(song.genre.orEmpty()) }
+    var removing by remember { mutableStateOf(false) }
+    if (removing) {
+        AskDialog("${tr("Remove")} “${song.title}” ?", tr("It leaves the library and the queue. The music file and the history stay."), tr("Remove"), Icons.Rounded.Delete, Show.brick, dismiss) { vm.removeSong(song.id); gone() }
+        return
+    }
+    AskDialog(tr("Correct this song"), null, tr("Save"), Icons.Rounded.Edit, accent, dismiss, enabled = title.isNotBlank() && artist.isNotBlank(), content = {
+        InfoField(tr("Title"), title) { title = it }
+        InfoField(tr("Artist"), artist) { artist = it }
+        InfoField(tr("Album"), album) { album = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            InfoField(tr("Year"), year, Modifier.weight(1f), number = true) { year = it.filter(Char::isDigit).take(4) }
+            InfoField(tr("Genre"), genre, Modifier.weight(1f)) { genre = it }
+        }
+        SoftButton(tr("Remove from the library"), Icons.Rounded.Delete, Modifier.fillMaxWidth(), tint = Show.brick) { removing = true }
+    }) { vm.editSong(song.id, io.github.yohann69.sing.protocol.SongInfo(title.trim(), artist.trim(), album.trim().ifEmpty { null }, year.toIntOrNull(), genre.trim().ifEmpty { null })) }
+}
+
+@Composable
+private fun InfoField(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), number: Boolean = false, onChange: (String) -> Unit) =
+    androidx.compose.material3.OutlinedTextField(value, onChange, modifier, label = { Text(label) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (number) androidx.compose.ui.text.input.KeyboardType.Number else androidx.compose.ui.text.input.KeyboardType.Text))
+
+/** Before the party: the speakers, the TV and every mic, in one go. */
+@Composable
+fun SoundCheckDialog(vm: PadViewModel, dismiss: () -> Unit) {
+    var result by remember { mutableStateOf<io.github.yohann69.sing.protocol.SoundCheck?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var running by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun run() {
+        running = true; problem = null; result = null
+        scope.launch {
+            runCatching { vm.client?.soundCheck() }.onSuccess { result = it }.onFailure { problem = (it as? io.github.yohann69.sing.net.ApiException)?.message ?: "Could not reach the Mac" }
+            running = false
+        }
+    }
+    val r = result
+    AskDialog(tr("Sound check"), if (r == null) tr("First you hear the music, then everyone speaks into their mic.") else null, tr(if (r == null && problem == null) "Start" else "Again"), Icons.Rounded.GraphicEq, Show.mint, dismiss, enabled = !running, stay = true, content = {
+        if (running) { Text(tr("Listen to the music, then speak into each mic…"), style = MaterialTheme.typography.titleMedium); FlatBar({ 1f }) }
+        problem?.let { Text(tr(it), color = Show.brick) }
+        r?.let {
+            CheckRow(it.musicVolume > 0.05, tr("Sound"), listOfNotNull(it.outputName, when {
+                it.musicVolume <= 0.05 -> tr("The music volume is at zero.")
+                it.outputKind == "airplay" -> tr("AirPlay always adds about two seconds: plug the speakers into the Mac instead.")
+                it.outputKind == "bluetooth" -> tr("Bluetooth speakers add 150 to 300 ms: use a cable (jack, USB or HDMI) to sing live.")
+                else -> null
+            }).joinToString(" · "))
+            CheckRow(it.tvOn, tr("TV"), tr(if (it.tvOn) "The TV window is open." else "The TV window is closed: open it on the Mac."))
+            if (it.mics.isEmpty()) CheckRow(false, tr("Mics"), tr("No mic is on."))
+            it.mics.forEach { m -> CheckRow(m.heard, m.name, tr(if (m.heard) "Heard" else m.problem ?: "Not heard: speak louder or turn it up.")) }
+        }
+    }) { run() }
+}
+
+@Composable
+private fun CheckRow(ok: Boolean, title: String, detail: String) =
+    ItemRow(title, detail = detail, leading = { Box(Modifier.size(44.dp).background(if (ok) Show.mint else Show.brick, Forms.cookie), contentAlignment = Alignment.Center) { Icon(if (ok) Icons.Rounded.Check else Icons.Rounded.PriorityHigh, null, tint = Show.ink) } })

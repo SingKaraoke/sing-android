@@ -182,6 +182,17 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
         val body = kotlinx.serialization.json.JsonObject((json.encodeToJsonElement(SingSettings.serializer(), s) as kotlinx.serialization.json.JsonObject) + ("base" to json.encodeToJsonElement(SingSettings.serializer(), base)))
         return send(HttpMethod.Put, "/v1/owner/settings", body.toString())
     }
+    suspend fun editSong(id: Long, s: io.github.yohann69.sing.protocol.SongInfo) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Put, "/v1/songs/$id/info", json.encodeToString(io.github.yohann69.sing.protocol.SongInfo.serializer(), s)) }
+    suspend fun removeSong(id: Long) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Delete, "/v1/songs/$id", "{}") }
+    suspend fun soundCheck(): io.github.yohann69.sing.protocol.SoundCheck {
+        val r = http.post(endpoint.base + "/v1/soundcheck") {
+            token?.let { header("Authorization", "Bearer $it") }
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+            timeout { requestTimeoutMillis = 25_000 }
+        }
+        return json.decodeFromString<io.github.yohann69.sing.protocol.SoundCheck>(check(r))
+    }
     /** This device leaves: its own pairing ends on the Mac. */
     suspend fun unpairSelf() { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Delete, "/v1/pad", "{}") }
     suspend fun unpair(padID: String) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Delete, "/v1/owner/pads/$padID", "{}") }

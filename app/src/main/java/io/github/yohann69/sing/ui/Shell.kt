@@ -16,7 +16,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -73,6 +75,10 @@ fun App(vm: PadViewModel, scan: () -> Unit) {
             }
         }
         PinDialog(vm)
+        val again by vm.again.collectAsState()
+        again?.let { a ->
+            AskDialog(tr("Already in the queue"), "${a.song.title} · n°${a.place}" + if (a.singers.isEmpty()) "" else " · ${a.singers}", tr("Add it again"), Icons.Rounded.QueueMusic, Show.butter, { vm.dismissAgain() }) { a.add() }
+        }
     }
 }
 
@@ -149,18 +155,18 @@ private fun MeButton(singer: Singer?, onClick: () -> Unit) {
 
 /** A question with one clear answer, over the page. */
 @Composable
-fun AskDialog(title: String, text: String?, yes: String, icon: ImageVector, color: Color, dismiss: () -> Unit, content: (@Composable ColumnScope.() -> Unit)? = null, enabled: Boolean = true, onYes: () -> Unit) {
+fun AskDialog(title: String, text: String?, yes: String, icon: ImageVector, color: Color, dismiss: () -> Unit, content: (@Composable ColumnScope.() -> Unit)? = null, enabled: Boolean = true, stay: Boolean = false, onYes: () -> Unit) {
     androidx.compose.ui.window.Dialog(dismiss) {
         HideSystemBars()
         Block(Modifier.widthIn(max = 560.dp), corner = 40.dp, padding = 28.dp) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Box(Modifier.size(84.dp).background(color, Forms.cookie), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(42.dp), tint = Show.ink) }
                 Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 text?.let { Text(it, color = Show.muted, textAlign = TextAlign.Center) }
                 content?.invoke(this)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SoftButton(tr("Cancel"), modifier = Modifier.weight(1f), height = 60.dp, onClick = dismiss)
-                    BigButton(yes, modifier = Modifier.weight(1f), height = 60.dp, color = color, enabled = enabled) { dismiss(); onYes() }
+                    SoftButton(tr(if (stay) "Close" else "Cancel"), modifier = Modifier.weight(1f), height = 60.dp, onClick = dismiss)
+                    BigButton(yes, modifier = Modifier.weight(1f), height = 60.dp, color = color, enabled = enabled) { if (!stay) dismiss(); onYes() }
                 }
             }
         }

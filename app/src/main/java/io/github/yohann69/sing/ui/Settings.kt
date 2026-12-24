@@ -264,6 +264,7 @@ private fun LazyListScope.partySection(vm: PadViewModel) {
             ToggleRow(tr("Countdown before each song"), pb.countdownBetweenSongs) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(countdownBetweenSongs = v)) } }
             ToggleRow(tr("Play the next song automatically"), pb.autoAdvance) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(autoAdvance = v)) } }
             ToggleRow(tr("Play the original when stems are not ready"), pb.playOriginalWhenNotReady) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(playOriginalWhenNotReady = v)) } }
+            ToggleRow(tr("A ready song goes before one still being prepared"), q.readyFirst) { v -> vm.updateSettings { it.copy(queue = it.queue.copy(readyFirst = v)) } }
             ToggleRow(tr("Singers take turns in the queue"), q.fairRotation) { v -> vm.updateSettings { it.copy(queue = it.queue.copy(fairRotation = v)) } }
             ToggleRow(tr("Queue a crowd favourite when the queue runs dry"), q.autoFill) { v -> vm.updateSettings { it.copy(queue = it.queue.copy(autoFill = v)) } }
             ToggleRow(tr("Record every performance"), pb.recordPerformances) { v -> vm.updateSettings { it.copy(playback = it.playback.copy(recordPerformances = v)) } }

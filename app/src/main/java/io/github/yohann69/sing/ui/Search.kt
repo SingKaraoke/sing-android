@@ -357,6 +357,8 @@ fun SongSheet(vm: PadViewModel, s: SongSummary, dismiss: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var battle by remember { mutableStateOf(false) }
     if (editing) SongSettingsDialog(vm, s.id) { editing = false }
+    var correcting by remember { mutableStateOf(false) }
+    if (correcting) SongInfoDialog(vm, s, { correcting = false }) { dismiss() }
     var key by remember { mutableStateOf<io.github.yohann69.sing.protocol.SmartKey?>(null) }
     LaunchedEffect(s.id, me) { key = me?.let { m -> runCatching { vm.client?.smartKey(s.id, m) }.getOrNull() } }
     val wide = isWide
@@ -376,6 +378,7 @@ fun SongSheet(vm: PadViewModel, s: SongSummary, dismiss: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip(tr(if (s.id in wishes) "On my list ✓" else "Want to sing"), s.id in wishes, Icons.Rounded.Bookmark) { vm.toggleWish(s.id) }
                     if (vm.isHost) Chip(tr("Song settings"), false, Icons.Rounded.Tune) { editing = true }
+                    if (vm.isHost) Chip(tr("Correct or remove"), false, Icons.Rounded.Edit) { correcting = true }
                     Chip(tr("Wrong lyrics?"), false, Icons.Rounded.Flag) { vm.reportBadLyrics(s.id) }
                 }
             }

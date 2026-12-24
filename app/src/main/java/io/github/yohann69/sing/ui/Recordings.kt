@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -94,6 +96,14 @@ fun RecordingsSection(vm: PadViewModel) {
         items.take(20).forEach { r ->
             ItemRow(r.songTitle, detail = listOfNotNull(r.singers.joinToString(" & ") { it.name }.ifEmpty { null }, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.recordedAt.toLong())), r.score?.let { "$it " + tr("pts") }).joinToString(" · "),
                 leading = { RoundButton(if (player.playingId == r.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, tr("Play"), color = accent) { vm.client?.let { player.toggle(r.id, it.recordingAudioUrl(r.id)) } } }) {
+                // Kept recordings are not erased after a month.
+                RoundButton(if (r.kept) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, tr(if (r.kept) "Kept: tap to let it expire" else "Keep"), size = 48.dp, color = if (r.kept) Show.butter else Show.raised) {
+                    scope.launch {
+                        runCatching { vm.client?.keepRecording(r.id, !r.kept) }.onSuccess { vm.showToast(if (r.kept) "This recording may be erased after a while" else "Kept: it will not be erased") }
+                        load()
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 RoundButton(Icons.Rounded.Share, tr("Share"), size = 48.dp) { vm.client?.let { shareLink(ctx, it.shareUrl(r)) } }
                 if (vm.isHost) {
                     Spacer(Modifier.width(8.dp))
