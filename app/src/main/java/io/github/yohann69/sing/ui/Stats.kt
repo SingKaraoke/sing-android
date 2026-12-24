@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.yohann69.sing.trHost
 import io.github.yohann69.sing.PadViewModel
 import io.github.yohann69.sing.protocol.PartyRecap
 import io.github.yohann69.sing.protocol.RankedName
@@ -229,7 +230,7 @@ private fun RecapCard(r: PartyRecap) {
     Block(Modifier.fillMaxWidth(), Show.lilac) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(r.name ?: tr("Last party"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
         Text("${r.songs} ${tr("songs")} · ${r.minutes} ${tr("minutes")} · ${r.singers} ${tr("singers")}", fontWeight = FontWeight.Bold)
-        r.highlights.forEach { Text("✨ $it") }
+        r.highlights.forEach { Text("✨ ${trHost(it)}") }
         r.reelURL?.let { url -> BigButton(tr("Share the night's highlights"), Icons.Rounded.Share, height = 56.dp, color = Show.cream) { shareLink(ctx, url) } }
     } }
 }

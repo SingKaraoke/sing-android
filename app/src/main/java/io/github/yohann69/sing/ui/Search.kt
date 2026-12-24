@@ -1,5 +1,6 @@
 package io.github.yohann69.sing.ui
 
+import io.github.yohann69.sing.trHost
 import io.github.yohann69.sing.watch
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateFloatAsState
@@ -125,7 +126,7 @@ fun SearchPage(vm: PadViewModel) {
     val shelves: Map<String, List<Pair<SongSummary, String>>> = remember(wishList, suggestions, browse) {
         buildMap {
             if (wishList.isNotEmpty()) put("wishes", wishList.map { it to it.artist })
-            if (suggestions.isNotEmpty()) put("forYou", suggestions.take(20).map { it.song to it.reason })
+            if (suggestions.isNotEmpty()) put("forYou", suggestions.take(20).map { it.song to trHost(it.reason) })
             browse.shelves.forEach { sh -> if (sh.kind != "wishes" && sh.songs.isNotEmpty()) put(sh.kind, sh.songs.map { it to (if (sh.kind == "mostSung" || sh.kind == "tonight" || sh.kind == "year") "${it.playCount}× · ${it.artist}" else it.artist) }) }
         }
     }
@@ -374,7 +375,7 @@ fun SongSheet(vm: PadViewModel, s: SongSummary, dismiss: () -> Unit) {
                     }
                 }
                 RatingRow(vm, s.id)
-                key?.takeIf { it.semitones != 0 }?.let { ItemRow(it.reason, color = Show.panel, leading = { Icon(Icons.Rounded.AutoAwesome, null, tint = accent) }) }
+                key?.takeIf { it.semitones != 0 }?.let { ItemRow(trHost(it.reason), color = Show.panel, leading = { Icon(Icons.Rounded.AutoAwesome, null, tint = accent) }) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip(tr(if (s.id in wishes) "On my list ✓" else "Want to sing"), s.id in wishes, Icons.Rounded.Bookmark) { vm.toggleWish(s.id) }
                     if (vm.isHost) Chip(tr("Song settings"), false, Icons.Rounded.Tune) { editing = true }

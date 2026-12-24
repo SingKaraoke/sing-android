@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yohann69.sing.PadViewModel
+import io.github.yohann69.sing.say
 import io.github.yohann69.sing.protocol.AppMode
 import io.github.yohann69.sing.protocol.Singer
 import io.github.yohann69.sing.tr
@@ -64,7 +65,7 @@ fun App(vm: PadViewModel, scan: () -> Unit) {
         // The Mac is given a moment before the banner: a short Wi-Fi hiccup should not flash.
         var lost by remember { mutableStateOf(false) }
         LaunchedEffect(connected, saved) { if (connected || saved == null) lost = false else { delay(1500); lost = true } }
-        ToastPill(toast?.let { tr(it) } ?: if (lost) tr("Reconnecting…") else null, if (toast == null) Show.brick else Show.cream)
+        ToastPill(toast ?: if (lost) tr("Reconnecting…") else null, if (toast == null) Show.brick else Show.cream)
         LaunchedEffect(toast) { if (toast != null) { delay(2600); vm.clearToast() } }
         update?.let { u ->
             Block(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(20.dp), Show.cream, padding = 14.dp) {
@@ -113,7 +114,7 @@ fun ShowFrame(vm: PadViewModel, mode: AppMode, items: List<NavItem>, selected: S
         }
     }
     asking?.let { m ->
-        AskDialog(if (m == AppMode.quiz) "Passer à La Suite !" else "Passer au karaoké", "Tous les écrans changent de mode.", "On y va", m.icon, if (m == AppMode.quiz) Show.lilac else Show.tangerine, { asking = null }) { vm.setMode(m) }
+        AskDialog(if (m == AppMode.quiz) say("Passer à La Suite !") else say("Passer au karaoké"), say("Tous les écrans changent de mode."), say("On y va"), m.icon, if (m == AppMode.quiz) Show.lilac else Show.tangerine, { asking = null }) { vm.setMode(m) }
     }
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.yohann69.sing.trHost
 import io.github.yohann69.sing.PadViewModel
 import io.github.yohann69.sing.protocol.MicSource
 import io.github.yohann69.sing.protocol.PlaybackSettings
@@ -113,7 +114,7 @@ private fun SoundTab(vm: PadViewModel) {
             LiveSlider(tr("All voices"), Icons.Rounded.VolumeUp, p.micGain, host) { v -> vm.playback { it.copy(micGain = v) } }
         }
         PanelCard {
-            ToggleRow(tr("The Mac's mic"), p.micEnabled, detail = mic?.let { m -> m.message ?: if (m.state == "running") "${tr("Live on")} ${m.deviceName ?: tr("the Mac's mic")}" else m.state }, icon = Icons.Rounded.Mic, enabled = host) { v -> vm.playback { it.copy(micEnabled = v) } }
+            ToggleRow(tr("The Mac's mic"), p.micEnabled, detail = mic?.let { m -> m.message?.let(::trHost) ?: if (m.state == "running") "${tr("Live on")} ${m.deviceName ?: tr("the Mac's mic")}" else m.state }, icon = Icons.Rounded.Mic, enabled = host) { v -> vm.playback { it.copy(micEnabled = v) } }
             if (host) MicSection(vm, p)
         }
     }, {
@@ -327,7 +328,7 @@ private fun KeyTab(vm: PadViewModel) {
             val song = np.entry?.song?.id
             LaunchedEffect(song, me) { smart = if (song != null && me != null) runCatching { vm.client?.smartKey(song, me!!) }.getOrNull() else null }
             smart?.takeIf { it.semitones != 0 && it.semitones != np.keyShift }?.let { k ->
-                ItemRow("${tr("Try")} %+d".format(k.semitones), detail = k.reason, color = accent, leading = { Icon(Icons.Rounded.AutoAwesome, null) }, onClick = { if (host) vm.setKey(k.semitones) })
+                ItemRow("${tr("Try")} %+d".format(k.semitones), detail = trHost(k.reason), color = accent, leading = { Icon(Icons.Rounded.AutoAwesome, null) }, onClick = { if (host) vm.setKey(k.semitones) })
             }
         }
     }, {

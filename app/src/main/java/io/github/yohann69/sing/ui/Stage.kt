@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.yohann69.sing.trHost
 import io.github.yohann69.sing.PadViewModel
 import io.github.yohann69.sing.protocol.LyricLine
 import io.github.yohann69.sing.protocol.PerformanceResult
@@ -190,8 +191,8 @@ private fun PartPicker(vm: PadViewModel) {
 private fun SharedResult(vm: PadViewModel, r: PerformanceResult) {
     Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(r.total?.toString() ?: "♪", style = MaterialTheme.typography.displayLarge, color = Show.score)
-        Text(r.title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-        Text(r.comment, color = Show.muted, textAlign = TextAlign.Center)
+        Text(trHost(r.title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text(trHost(r.comment), color = Show.muted, textAlign = TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.categories.forEachIndexed { i, c -> Pip("${tr(c.name)} ${c.value}", Show.blocks[i % 4]) } }
         r.perSinger?.takeIf { it.size > 1 }?.let { parts -> Text(parts.joinToString("  ·  ") { "${it.name} ${it.count}" }, fontWeight = FontWeight.Bold) }
         r.applause?.let { Text("👏 $it", fontWeight = FontWeight.Bold) }
@@ -216,15 +217,15 @@ private fun MyResult(r: PerformanceResult, mine: SingerScore) {
                     Text("${tr("Grade")} ${mine.grade}", color = Show.ink, style = MaterialTheme.typography.titleMedium)
                 }
             }
-            Text(mine.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-            Text(mine.comment, color = Show.muted, textAlign = TextAlign.Center)
+            Text(trHost(mine.title), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            Text(trHost(mine.comment), color = Show.muted, textAlign = TextAlign.Center)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             mine.categories.forEachIndexed { i, c ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row { Text(tr(c.name), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall); Text("${c.value}", style = MaterialTheme.typography.titleMedium) }
                     FlatBar({ c.value / 100f }, color = Show.blocks[i % 4])
-                    if (c.note.isNotBlank()) Text(tr(c.note), style = MaterialTheme.typography.bodySmall, color = Show.muted)
+                    if (c.note.isNotBlank()) Text(trHost(c.note), style = MaterialTheme.typography.bodySmall, color = Show.muted)
                 }
             }
             val others = r.details.orEmpty().filter { it.id != mine.id }

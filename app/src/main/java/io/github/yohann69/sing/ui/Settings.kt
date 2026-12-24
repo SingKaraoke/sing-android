@@ -18,7 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import io.github.yohann69.sing.trHost
 import io.github.yohann69.sing.PadViewModel
+import io.github.yohann69.sing.say
 import io.github.yohann69.sing.protocol.TVDisplaySettings
 import io.github.yohann69.sing.tr
 import io.github.yohann69.sing.watch
@@ -59,7 +61,7 @@ fun SettingsScreen(vm: PadViewModel, quizFirst: Boolean = false, close: () -> Un
         BackHandler(page != null) { page = null }
         val p = page
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            PageTitle(tr(p?.title ?: "Settings"), if (p == null) close else ({ page = null }))
+            PageTitle(trHost(p?.title ?: "Settings"), if (p == null) close else ({ page = null }))
             if (p == null) SettingsHome(vm, openPanel, null, Modifier) { page = it } else SettingsPageContent(vm, p, openPanel, PaddingValues(bottom = 24.dp))
         }
     }
@@ -93,7 +95,7 @@ private fun SettingsHome(vm: PadViewModel, openPanel: ((LiveTab) -> Unit)?, sele
     LazyColumn(modifier.fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(SettingsPage.entries.filter { !it.hostOnly || vm.isHost || (vm.canControlLive && it in listOf(SettingsPage.Sound, SettingsPage.Party)) }, key = { it.name }) { p ->
             val on = p == selected
-            ItemRow(tr(p.title), detail = tr(p.detail), color = if (on) Show.blocks[p.ordinal % Show.blocks.size] else Show.panel,
+            ItemRow(trHost(p.title), detail = trHost(p.detail), color = if (on) Show.blocks[p.ordinal % Show.blocks.size] else Show.panel,
                 leading = { Box(Modifier.size(44.dp).background(if (on) Show.ink else Show.blocks[p.ordinal % Show.blocks.size], Forms.cookie), contentAlignment = Alignment.Center) { Icon(p.icon, null, Modifier.size(24.dp), tint = if (on) Show.cream else Show.ink) } },
                 onClick = { open(p) })
         }
@@ -295,51 +297,51 @@ private fun LazyListScope.quizSection(vm: PadViewModel) {
         val q = settings.quiz
         fun set(change: (io.github.yohann69.sing.protocol.QuizSettings) -> io.github.yohann69.sing.protocol.QuizSettings) = vm.updateSettings { it.copy(quiz = change(it.quiz)) }
         Column {
-            if (vm.isHost) ToggleRow("Demander le mode à l'ouverture", settings.system.askModeAtLaunch) { v -> vm.updateSettings { it.copy(system = it.system.copy(askModeAtLaunch = v)) } }
-            ToggleRow("Passer au quiz après la chanson en cours", q.switchAfterSong) { v -> set { it.copy(switchAfterSong = v) } }
-            Header("Parties")
+            if (vm.isHost) ToggleRow(say("Demander le mode à l'ouverture"), settings.system.askModeAtLaunch) { v -> vm.updateSettings { it.copy(system = it.system.copy(askModeAtLaunch = v)) } }
+            ToggleRow(say("Passer au quiz après la chanson en cours"), q.switchAfterSong) { v -> set { it.copy(switchAfterSong = v) } }
+            Header(say("Parties"))
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(listOf(10, 20, 30) to "10 à 30", listOf(10, 20, 30, 40, 50) to "10 à 50").forEach { (lv, label) ->
+                listOf(listOf(10, 20, 30) to say("10 à 30"), listOf(10, 20, 30, 40, 50) to say("10 à 50")).forEach { (lv, label) ->
                     Chip(label, q.levels == lv) { set { it.copy(levels = lv) } }
                 }
             }
-            ToggleRow("Finale pour le gagnant du Match", q.finale) { v -> set { it.copy(finale = v) } }
-            ToggleRow("Quitte ou double après le dernier palier", q.doubleOrNothing) { v -> set { it.copy(doubleOrNothing = v) } }
-            ToggleRow("Défi du tenant du titre après un Parcours", q.championChallenge) { v -> set { it.copy(championChallenge = v) } }
-            SliderRow("Voix d'origine avant le blanc : ${(q.originalVoice * 100).roundToInt()} %", q.originalVoice, 0.0..1.0) { v -> set { it.copy(originalVoice = (v * 20).roundToInt() / 20.0) } }
-            ToggleRow("Points partiels (mots justes)", q.partialPoints) { v -> set { it.copy(partialPoints = v) } }
-            SliderRow("Manches de Tous ensemble", q.partyRounds.toDouble(), 3.0..20.0) { v -> set { it.copy(partyRounds = v.roundToInt()) } }
-            Header("Réponses")
+            ToggleRow(say("Finale pour le gagnant du Match"), q.finale) { v -> set { it.copy(finale = v) } }
+            ToggleRow(say("Quitte ou double après le dernier palier"), q.doubleOrNothing) { v -> set { it.copy(doubleOrNothing = v) } }
+            ToggleRow(say("Défi du tenant du titre après un Parcours"), q.championChallenge) { v -> set { it.copy(championChallenge = v) } }
+            SliderRow(say("Voix d'origine avant le blanc : ${(q.originalVoice * 100).roundToInt()} %"), q.originalVoice, 0.0..1.0) { v -> set { it.copy(originalVoice = (v * 20).roundToInt() / 20.0) } }
+            ToggleRow(say("Points partiels (mots justes)"), q.partialPoints) { v -> set { it.copy(partialPoints = v) } }
+            SliderRow(say("Manches de Tous ensemble"), q.partyRounds.toDouble(), 3.0..20.0) { v -> set { it.copy(partyRounds = v.roundToInt()) } }
+            Header(say("Réponses"))
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 io.github.yohann69.sing.protocol.QuizStrictness.entries.forEach { st ->
                     Chip(strictnessLabel(st), q.strictness == st) { set { it.copy(strictness = st) } }
                 }
             }
-            SliderRow("Temps pour répondre (s, 0 = illimité)", q.answerSeconds, 0.0..60.0) { v -> set { it.copy(answerSeconds = (v / 5).roundToInt() * 5.0) } }
-            ToggleRow("Valider en maintenant le bouton", q.holdToLock) { v -> set { it.copy(holdToLock = v) } }
-            ToggleRow("Montrer le nombre de lettres", q.showLetterCount) { v -> set { it.copy(showLetterCount = v) } }
-            ToggleRow("Montrer la réponse en direct sur la TV", q.showLiveGuessOnTV) { v -> set { it.copy(showLiveGuessOnTV = v) } }
-            SliderRow("Joker Deux mots", q.jokers.deuxMots.toDouble(), 0.0..5.0) { v -> set { it.copy(jokers = it.jokers.copy(deuxMots = v.roundToInt())) } }
-            SliderRow("Joker Initiales", q.jokers.initiales.toDouble(), 0.0..5.0) { v -> set { it.copy(jokers = it.jokers.copy(initiales = v.roundToInt())) } }
-            SliderRow("Joker Réécoute", q.jokers.reecoute.toDouble(), 0.0..5.0) { v -> set { it.copy(jokers = it.jokers.copy(reecoute = v.roundToInt())) } }
-            Header("Spectacle")
-            ToggleRow("Révélation mot par mot, avec suspense", q.revealPace == io.github.yohann69.sing.protocol.QuizRevealPace.suspense) { v ->
+            SliderRow(say("Temps pour répondre (s, 0 = illimité)"), q.answerSeconds, 0.0..60.0) { v -> set { it.copy(answerSeconds = (v / 5).roundToInt() * 5.0) } }
+            ToggleRow(say("Valider en maintenant le bouton"), q.holdToLock) { v -> set { it.copy(holdToLock = v) } }
+            ToggleRow(say("Montrer le nombre de lettres"), q.showLetterCount) { v -> set { it.copy(showLetterCount = v) } }
+            ToggleRow(say("Montrer la réponse en direct sur la TV"), q.showLiveGuessOnTV) { v -> set { it.copy(showLiveGuessOnTV = v) } }
+            SliderRow(say("Joker Deux mots"), q.jokers.deuxMots.toDouble(), 0.0..5.0) { v -> set { it.copy(jokers = it.jokers.copy(deuxMots = v.roundToInt())) } }
+            SliderRow(say("Joker Initiales"), q.jokers.initiales.toDouble(), 0.0..5.0) { v -> set { it.copy(jokers = it.jokers.copy(initiales = v.roundToInt())) } }
+            SliderRow(say("Joker Réécoute"), q.jokers.reecoute.toDouble(), 0.0..5.0) { v -> set { it.copy(jokers = it.jokers.copy(reecoute = v.roundToInt())) } }
+            Header(say("Spectacle"))
+            ToggleRow(say("Révélation mot par mot, avec suspense"), q.revealPace == io.github.yohann69.sing.protocol.QuizRevealPace.suspense) { v ->
                 set { it.copy(revealPace = if (v) io.github.yohann69.sing.protocol.QuizRevealPace.suspense else io.github.yohann69.sing.protocol.QuizRevealPace.quick) }
             }
-            ToggleRow("Arrêt façon bande magnétique", q.tapeStop) { v -> set { it.copy(tapeStop = v) } }
-            ToggleRow("Projecteurs sur la TV", q.spotlights) { v -> set { it.copy(spotlights = v) } }
-            SliderRow("Musique avant le blanc (s)", q.leadInSeconds, 20.0..60.0) { v -> set { it.copy(leadInSeconds = v.roundToInt().toDouble()) } }
-            SliderRow("La suite après la réponse (s)", q.playOutSeconds, 10.0..30.0) { v -> set { it.copy(playOutSeconds = v.roundToInt().toDouble()) } }
-            SliderRow("Volume des sons du quiz (%)", q.soundsVolume * 100, 0.0..100.0) { v -> set { it.copy(soundsVolume = v / 100) } }
-            SliderRow("Ne pas reprendre une chanson avant (jours)", q.avoidRepeatsDays, 0.0..90.0) { v -> set { it.copy(avoidRepeatsDays = v.roundToInt().toDouble()) } }
+            ToggleRow(say("Arrêt façon bande magnétique"), q.tapeStop) { v -> set { it.copy(tapeStop = v) } }
+            ToggleRow(say("Projecteurs sur la TV"), q.spotlights) { v -> set { it.copy(spotlights = v) } }
+            SliderRow(say("Musique avant le blanc (s)"), q.leadInSeconds, 20.0..60.0) { v -> set { it.copy(leadInSeconds = v.roundToInt().toDouble()) } }
+            SliderRow(say("La suite après la réponse (s)"), q.playOutSeconds, 10.0..30.0) { v -> set { it.copy(playOutSeconds = v.roundToInt().toDouble()) } }
+            SliderRow(say("Volume des sons du quiz (%)"), q.soundsVolume * 100, 0.0..100.0) { v -> set { it.copy(soundsVolume = v / 100) } }
+            SliderRow(say("Ne pas reprendre une chanson avant (jours)"), q.avoidRepeatsDays, 0.0..90.0) { v -> set { it.copy(avoidRepeatsDays = v.roundToInt().toDouble()) } }
         }
     }
 }
 
 fun strictnessLabel(s: io.github.yohann69.sing.protocol.QuizStrictness) = when (s) {
-    io.github.yohann69.sing.protocol.QuizStrictness.strict -> "Stricte"
-    io.github.yohann69.sing.protocol.QuizStrictness.fair -> "Juste"
-    io.github.yohann69.sing.protocol.QuizStrictness.lenient -> "Indulgente"
+    io.github.yohann69.sing.protocol.QuizStrictness.strict -> say("Stricte")
+    io.github.yohann69.sing.protocol.QuizStrictness.fair -> say("Juste")
+    io.github.yohann69.sing.protocol.QuizStrictness.lenient -> say("Indulgente")
 }
 
 @Composable private fun Header(t: String) = Text(t, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))

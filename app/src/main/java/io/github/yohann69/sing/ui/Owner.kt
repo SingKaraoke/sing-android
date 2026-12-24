@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.github.yohann69.sing.trHost
 import io.github.yohann69.sing.PadViewModel
 import io.github.yohann69.sing.protocol.ClearCacheRequest
 import io.github.yohann69.sing.tr
@@ -88,7 +89,7 @@ fun OwnerPanel(vm: PadViewModel, padding: PaddingValues) {
                     }
                 }
                 items(st.categories) { c ->
-                    ItemRow(c.name, detail = "${size(c.bytes)} · ${c.items}", leading = { Box(Modifier.size(28.dp).background(categoryColors[c.id] ?: Show.muted, Forms.cookie)) }) {
+                    ItemRow(trHost(c.name), detail = "${size(c.bytes)} · ${c.items}", leading = { Box(Modifier.size(28.dp).background(categoryColors[c.id] ?: Show.muted, Forms.cookie)) }) {
                         if (c.clearable && c.bytes > 0) SoftButton(tr("Clear"), height = 44.dp) { confirm = ClearCacheRequest(category = c.id) }
                     }
                 }
@@ -103,7 +104,7 @@ fun OwnerPanel(vm: PadViewModel, padding: PaddingValues) {
                     ItemRow(s.title, detail = "${s.artist} · ${size(s.bytes)}") { RoundButton(Icons.Rounded.Delete, tr("Clear"), size = 48.dp) { confirm = ClearCacheRequest(songID = s.id) } }
                 }
                 item { Heading(tr("AI models")) }
-                items(models) { m -> ItemRow(m.name, detail = "${m.task} · ${size(m.bytes)}") { SoftButton(tr("Remove"), height = 44.dp, tint = Show.brick) { scope.launch { runCatching { vm.client?.removeModel(m.name) }; models = runCatching { vm.client?.models() }.getOrNull() ?: emptyList() } } } }
+                items(models) { m -> ItemRow(m.name, detail = "${trHost(m.task)} · ${size(m.bytes)}") { SoftButton(tr("Remove"), height = 44.dp, tint = Show.brick) { scope.launch { runCatching { vm.client?.removeModel(m.name) }; models = runCatching { vm.client?.models() }.getOrNull() ?: emptyList() } } } }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SoftButton(tr("Reinstall shipped models")) { scope.launch { runCatching { vm.client?.reinstallModels() }; models = runCatching { vm.client?.models() }.getOrNull() ?: emptyList() } }
@@ -219,7 +220,7 @@ fun SoundCheckDialog(vm: PadViewModel, dismiss: () -> Unit) {
     val r = result
     AskDialog(tr("Sound check"), if (r == null) tr("First you hear the music, then everyone speaks into their mic.") else null, tr(if (r == null && problem == null) "Start" else "Again"), Icons.Rounded.GraphicEq, Show.mint, dismiss, enabled = !running, stay = true, content = {
         if (running) { Text(tr("Listen to the music, then speak into each mic…"), style = MaterialTheme.typography.titleMedium); FlatBar({ 1f }) }
-        problem?.let { Text(tr(it), color = Show.brick) }
+        problem?.let { Text(trHost(it), color = Show.brick) }
         r?.let {
             CheckRow(it.musicVolume > 0.05, tr("Sound"), listOfNotNull(it.outputName, when {
                 it.musicVolume <= 0.05 -> tr("The music volume is at zero.")
@@ -229,7 +230,7 @@ fun SoundCheckDialog(vm: PadViewModel, dismiss: () -> Unit) {
             }).joinToString(" · "))
             CheckRow(it.tvOn, tr("TV"), tr(if (it.tvOn) "The TV window is open." else "The TV window is closed: open it on the Mac."))
             if (it.mics.isEmpty()) CheckRow(false, tr("Mics"), tr("No mic is on."))
-            it.mics.forEach { m -> CheckRow(m.heard, m.name, tr(if (m.heard) "Heard" else m.problem ?: "Not heard: speak louder or turn it up.")) }
+            it.mics.forEach { m -> CheckRow(m.heard, m.name, if (m.heard) tr("Heard") else m.problem?.let(::trHost) ?: tr("Not heard: speak louder or turn it up.")) }
         }
     }) { run() }
 }

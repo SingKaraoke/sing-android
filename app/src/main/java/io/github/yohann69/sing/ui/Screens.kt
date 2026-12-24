@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
+import io.github.yohann69.sing.trHost
 import io.github.yohann69.sing.PadViewModel
 import io.github.yohann69.sing.net.Endpoint
 import io.github.yohann69.sing.protocol.QueueEntry
@@ -260,7 +261,7 @@ fun ForYouScreen(vm: PadViewModel, back: () -> Unit) {
             if (wishes.isNotEmpty() && partner == null) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 BigButton(tr("Queue the next one"), Icons.Rounded.Favorite, height = 56.dp) { scope.launch { me?.let { m -> runCatching { vm.client?.queueNextWish(m) }.getOrNull()?.songs?.firstOrNull()?.let { vm.showToast("${it.title} ✓") } } } }
             }
-            items(ideas.size, key = { ideas[it].song.id }) { i -> val s = ideas[i]; SongCard(vm, s.song, s.reason, s.song.id in queued) { song = s.song } }
+            items(ideas.size, key = { ideas[it].song.id }) { i -> val s = ideas[i]; SongCard(vm, s.song, trHost(s.reason), s.song.id in queued) { song = s.song } }
         }
     }
     song?.let { SongSheet(vm, it) { song = null } }

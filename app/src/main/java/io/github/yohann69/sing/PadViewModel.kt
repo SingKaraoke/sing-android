@@ -339,9 +339,9 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     val lyricScale: StateFlow<Float> = _lyricScale.asStateFlow()
     fun setLyricScale(v: Float) { _lyricScale.value = v.coerceIn(0.6f, 2.5f); prefs.edit().putFloat("lyricScale", _lyricScale.value).apply() }
 
-    fun showToast(t: String) { _toast.value = tr(t) }
+    fun showToast(t: String) { _toast.value = trHost(t) }
     /** The Mac's own words when it answered; never a raw technical message. */
-    private fun reason(e: Throwable, otherwise: String) = (e as? io.github.yohann69.sing.net.ApiException)?.message ?: otherwise
+    private fun reason(e: Throwable, otherwise: String) = (e as? io.github.yohann69.sing.net.ApiException)?.message?.let(::trHost) ?: tr(otherwise)
     fun clearToast() { _toast.value = null }
 
     /** Kept for good on this device, apart from the pairing, so pairing again replaces the earlier one on the Mac. */
@@ -505,7 +505,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     fun createSinger(name: String, emoji: String? = null, colorHex: String? = null, onDone: (String?) -> Unit) = viewModelScope.launch {
         runCatching { client!!.createSinger(name, emoji, colorHex) }
             .onSuccess { chooseSinger(it.id); _state.update { st -> if (st.singers.any { s -> s.id == it.id }) st else st.copy(singers = st.singers + it) }; onDone(null) }
-            .onFailure { onDone(it.message) }
+            .onFailure { onDone(it.message?.let(::trHost)) }
     }
 
     /** A song that is already waiting in the queue: added a second time only if the person really wants it. */

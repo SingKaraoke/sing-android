@@ -23,25 +23,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import io.github.yohann69.sing.PadViewModel
+import io.github.yohann69.sing.say
 import io.github.yohann69.sing.protocol.*
 import io.github.yohann69.sing.watch
 
-val AppMode.title get() = if (this == AppMode.quiz) "La Suite !" else "Karaoké"
+val AppMode.title get() = if (this == AppMode.quiz) say("La Suite !") else say("Karaoké")
 val AppMode.icon: ImageVector get() = if (this == AppMode.quiz) Icons.Rounded.Quiz else Icons.Rounded.Mic
 
 val QuizFormat.title get() = when (this) {
-    QuizFormat.match -> "Le Match"
-    QuizFormat.parcours -> "Le Parcours"
-    QuizFormat.duel -> "Le Duel"
-    QuizFormat.ensemble -> "Tous ensemble"
-    QuizFormat.entrainement -> "Entraînement"
+    QuizFormat.match -> say("Le Match")
+    QuizFormat.parcours -> say("Le Parcours")
+    QuizFormat.duel -> say("Le Duel")
+    QuizFormat.ensemble -> say("Tous ensemble")
+    QuizFormat.entrainement -> say("Entraînement")
 }
 val QuizFormat.subtitle get() = when (this) {
-    QuizFormat.match -> "Le tenant du titre contre un challenger : les thèmes, la chanson commune, puis la finale."
-    QuizFormat.parcours -> "Seul ou en équipe : des niveaux de plus en plus durs, deux thèmes à chaque fois, puis quitte ou double."
-    QuizFormat.duel -> "Deux joueurs sur la même chanson, chacun son tour, un mot de plus à chaque manche."
-    QuizFormat.ensemble -> "Tout le monde répond en secret sur sa tablette, puis on révèle."
-    QuizFormat.entrainement -> "Sans points, jokers illimités, la chanson de votre choix."
+    QuizFormat.match -> say("Le tenant du titre contre un challenger : les thèmes, la chanson commune, puis la finale.")
+    QuizFormat.parcours -> say("Seul ou en équipe : des niveaux de plus en plus durs, deux thèmes à chaque fois, puis quitte ou double.")
+    QuizFormat.duel -> say("Deux joueurs sur la même chanson, chacun son tour, un mot de plus à chaque manche.")
+    QuizFormat.ensemble -> say("Tout le monde répond en secret sur sa tablette, puis on révèle.")
+    QuizFormat.entrainement -> say("Sans points, jokers illimités, la chanson de votre choix.")
 }
 val QuizFormat.icon: ImageVector get() = when (this) {
     QuizFormat.match -> Icons.Rounded.EmojiEvents
@@ -51,9 +52,9 @@ val QuizFormat.icon: ImageVector get() = when (this) {
     QuizFormat.entrainement -> Icons.Rounded.SelfImprovement
 }
 val QuizJokerKind.title get() = when (this) {
-    QuizJokerKind.deuxMots -> "Deux mots"
-    QuizJokerKind.initiales -> "Initiales"
-    QuizJokerKind.reecoute -> "Réécoute"
+    QuizJokerKind.deuxMots -> say("Deux mots")
+    QuizJokerKind.initiales -> say("Initiales")
+    QuizJokerKind.reecoute -> say("Réécoute")
 }
 val QuizJokerKind.icon: ImageVector get() = when (this) {
     QuizJokerKind.deuxMots -> Icons.Rounded.PostAdd
@@ -61,28 +62,28 @@ val QuizJokerKind.icon: ImageVector get() = when (this) {
     QuizJokerKind.reecoute -> Icons.Rounded.Replay
 }
 val QuizPhase.title get() = when (this) {
-    QuizPhase.intro -> "Générique"
-    QuizPhase.board -> "Choix du thème"
-    QuizPhase.songChoice -> "Choix de la chanson"
-    QuizPhase.roundIntro -> "La suite du match"
-    QuizPhase.songReveal -> "La chanson"
-    QuizPhase.playing -> "Ça chante"
-    QuizPhase.approach -> "Ça approche"
-    QuizPhase.stopped, QuizPhase.answering -> "À vous de chanter"
-    QuizPhase.locked -> "Réponse validée"
-    QuizPhase.suspense -> "Suspense"
-    QuizPhase.reveal -> "Révélation"
-    QuizPhase.outcome -> "Résultat"
-    QuizPhase.playOut -> "La suite"
-    QuizPhase.finaleOffer -> "Je m'arrête ou je continue ?"
-    QuizPhase.duelNext -> "Manche suivante"
-    QuizPhase.gameOver -> "Fin de partie"
-    QuizPhase.suspended -> "En pause"
+    QuizPhase.intro -> say("Générique")
+    QuizPhase.board -> say("Choix du thème")
+    QuizPhase.songChoice -> say("Choix de la chanson")
+    QuizPhase.roundIntro -> say("La suite du match")
+    QuizPhase.songReveal -> say("La chanson")
+    QuizPhase.playing -> say("Ça chante")
+    QuizPhase.approach -> say("Ça approche")
+    QuizPhase.stopped, QuizPhase.answering -> say("À vous de chanter")
+    QuizPhase.locked -> say("Réponse validée")
+    QuizPhase.suspense -> say("Suspense")
+    QuizPhase.reveal -> say("Révélation")
+    QuizPhase.outcome -> say("Résultat")
+    QuizPhase.playOut -> say("La suite")
+    QuizPhase.finaleOffer -> say("Je m'arrête ou je continue ?")
+    QuizPhase.duelNext -> say("Manche suivante")
+    QuizPhase.gameOver -> say("Fin de partie")
+    QuizPhase.suspended -> say("En pause")
 }
 val QuizMatchStage.title get() = when (this) {
-    QuizMatchStage.themes -> "Les thèmes"
-    QuizMatchStage.common -> "La chanson commune"
-    QuizMatchStage.finale -> "La finale"
+    QuizMatchStage.themes -> say("Les thèmes")
+    QuizMatchStage.common -> say("La chanson commune")
+    QuizMatchStage.finale -> say("La finale")
 }
 
 /** Whether slot i shows its verdict: every revealed word, the last one included, until the next round. */
@@ -125,8 +126,8 @@ fun ModePickerScreen(vm: PadViewModel) {
     ShowBackdrop()
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(if (wide) 40.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text("Ce soir, on joue à quoi ?", Modifier.weight(1f), style = if (wide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineLarge)
-            if (wide) Text(if (vm.canControlLive) "Le choix vaut pour tous les écrans." else "L'hôte choisit le mode.", color = Show.muted)
+            Text(say("Ce soir, on joue à quoi ?"), Modifier.weight(1f), style = if (wide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineLarge)
+            if (wide) Text(if (vm.canControlLive) say("Le choix vaut pour tous les écrans.") else say("L'hôte choisit le mode."), color = Show.muted)
         }
         val door = @Composable { m: AppMode, mod: Modifier ->
             val quiz = m == AppMode.quiz
@@ -137,7 +138,7 @@ fun ModePickerScreen(vm: PadViewModel) {
                 Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(m.icon, null, Modifier.size(if (wide) 72.dp else 44.dp), tint = Show.ink)
                     Text(m.title, color = Show.ink, style = if (wide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall, maxLines = 1)
-                    Text(if (quiz) "Le quiz : chantez la suite des paroles" else "Toute la bibliothèque, paroles synchronisées", color = Show.ink, style = MaterialTheme.typography.titleMedium)
+                    Text(if (quiz) say("Le quiz : chantez la suite des paroles") else say("Toute la bibliothèque, paroles synchronisées"), color = Show.ink, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -188,7 +189,7 @@ fun QuizMain(vm: PadViewModel) {
             artwork = { id -> vm.client?.artworkUrl(id) }, pickSinger = { picking = true }, micOff = { vm.quizMicOff() },
         )
     }
-    val nav = listOf(NavItem("game", "Jouer", Icons.Rounded.SportsEsports, Show.lilac), NavItem("settings", "Réglages", Icons.Rounded.Settings, Show.cream))
+    val nav = listOf(NavItem("game", say("Jouer"), Icons.Rounded.SportsEsports, Show.lilac), NavItem("settings", say("Réglages"), Icons.Rounded.Settings, Show.cream))
     ShowBackdrop(corner = Offset(0f, 1f))
     ShowFrame(vm, AppMode.quiz, nav, if (settings) "settings" else "game", { settings = it == "settings" }, { picking = true }) {
         QuizStage(ui, act)

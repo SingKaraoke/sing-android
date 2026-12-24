@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.yohann69.sing.trHost
 import io.github.yohann69.sing.PadViewModel
 import io.github.yohann69.sing.protocol.Clock
 import io.github.yohann69.sing.protocol.PerformanceResult
@@ -606,8 +607,8 @@ fun ScoreShowScreen(r: PerformanceResult, mine: SingerScore?, confetti: Boolean,
                     Text(mine?.name ?: r.singers.joinToString(" & ") { it.name }, style = MaterialTheme.typography.bodyLarge, color = Show.muted)
                 }
                 Box(Modifier.onGloballyPositioned { ring = it.boundsInRoot() }) { ScoreMedallion(t, mine?.total ?: r.total, grade, tint, if (wide) 380.dp else 240.dp, if (mine != null) tr("Your score") else null) }
-                Text(mine?.title ?: r.title, Modifier.rise { ScoreShow.appear(t(), ScoreShow.TEXT) }, style = if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                Text(mine?.comment ?: r.comment, Modifier.rise { ScoreShow.appear(t(), ScoreShow.TEXT + 0.3) }, style = MaterialTheme.typography.bodyLarge, color = Show.muted, textAlign = TextAlign.Center, maxLines = 3)
+                Text(trHost(mine?.title ?: r.title), Modifier.rise { ScoreShow.appear(t(), ScoreShow.TEXT) }, style = if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text(trHost(mine?.comment ?: r.comment), Modifier.rise { ScoreShow.appear(t(), ScoreShow.TEXT + 0.3) }, style = MaterialTheme.typography.bodyLarge, color = Show.muted, textAlign = TextAlign.Center, maxLines = 3)
             }
         }
         val details = @Composable { m: Modifier ->
@@ -620,7 +621,7 @@ fun ScoreShowScreen(r: PerformanceResult, mine: SingerScore?, confetti: Boolean,
                         Row(Modifier.padding(horizontal = 24.dp, vertical = if (wide) 16.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(tr(c.name), color = Show.ink, style = MaterialTheme.typography.titleLarge)
-                                if (c.note.isNotBlank()) Text(tr(c.note), color = Show.ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (c.note.isNotBlank()) Text(trHost(c.note), color = Show.ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Box(Modifier.size(60.dp).background(Show.ink, Forms.cookie), contentAlignment = Alignment.Center) { Text("$n", color = hue, style = MaterialTheme.typography.titleMedium) }
                         }
@@ -632,7 +633,7 @@ fun ScoreShowScreen(r: PerformanceResult, mine: SingerScore?, confetti: Boolean,
                     others.forEach { o -> Pip("${o.name} ${o.grade}", o.colorHex?.let { hexColor(it) } ?: Show.cream) }
                 }
                 if (r.badges.isNotEmpty() || r.applause != null) FlowRow(Modifier.rise { ScoreShow.appear(t(), ScoreShow.BOARD) }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    r.badges.forEach { b -> Pip(b, Show.butter) }
+                    r.badges.forEach { b -> Pip(trHost(b), Show.butter) }
                     r.applause?.let { Pip("👏 $it", Show.lilac) }
                 }
             }

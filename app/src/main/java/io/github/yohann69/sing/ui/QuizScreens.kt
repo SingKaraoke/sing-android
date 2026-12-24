@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import io.github.yohann69.sing.say
 import io.github.yohann69.sing.protocol.*
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -95,11 +96,11 @@ enum class HomeStep { formats, players }
 
 /** One line that says how each game is played. */
 val QuizFormat.rule get() = when (this) {
-    QuizFormat.match -> "Le tenant du titre contre un challenger"
-    QuizFormat.parcours -> "Cinq niveaux, puis quitte ou double"
-    QuizFormat.duel -> "Chacun son tour, un mot de plus"
-    QuizFormat.ensemble -> "Tout le monde répond en secret, puis on révèle"
-    QuizFormat.entrainement -> "Sans points, jokers illimités, votre chanson"
+    QuizFormat.match -> say("Le tenant du titre contre un challenger")
+    QuizFormat.parcours -> say("Cinq niveaux, puis quitte ou double")
+    QuizFormat.duel -> say("Chacun son tour, un mot de plus")
+    QuizFormat.ensemble -> say("Tout le monde répond en secret, puis on révèle")
+    QuizFormat.entrainement -> say("Sans points, jokers illimités, votre chanson")
 }
 
 private val hues = listOf(Show.butter, Show.tangerine, Show.mint, Show.lilac, Show.cream)
@@ -222,31 +223,31 @@ private fun FormatsScreen(ui: QuizUi, act: QuizAct, wide: Boolean, shared: Share
         if (ui.resumable) Glass(Modifier.fillMaxWidth(), Show.cream, 16.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.PauseCircle, null, Modifier.size(44.dp), tint = Show.ink)
-                Text("Une partie est en pause", Modifier.weight(1f).padding(horizontal = 12.dp), style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold))
-                BigButton("Reprendre", Icons.Rounded.PlayArrow, height = 60.dp, color = Show.tangerine, enabled = ui.canControl) { act.send(ClientMessage.quizResume()) }
+                Text(say("Une partie est en pause"), Modifier.weight(1f).padding(horizontal = 12.dp), style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold))
+                BigButton(say("Reprendre"), Icons.Rounded.PlayArrow, height = 60.dp, color = Show.tangerine, enabled = ui.canControl) { act.send(ClientMessage.quizResume()) }
             }
         }
     }
     if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Box(Modifier.weight(5f).fillMaxHeight().clip(RoundedCornerShape(48.dp)).background(Show.deep).drawBehind { arches(true, Offset(size.width * 0.5f, size.height * 1.08f), 0.62f) }.padding(32.dp)) {
             Column {
-                Text("La Suite !", style = QType.display.copy(fontSize = 62.sp, lineHeight = 70.sp), maxLines = 1, softWrap = false)
-                Text("Chantez la suite des paroles.\nUn mot de travers, et c'est perdu.", style = QType.body.copy(fontSize = 23.sp, lineHeight = 31.sp, color = Show.cream))
+                Text(say("La Suite !"), style = QType.display.copy(fontSize = 62.sp, lineHeight = 70.sp), maxLines = 1, softWrap = false)
+                Text(say("Chantez la suite des paroles.\nUn mot de travers, et c'est perdu."), style = QType.body.copy(fontSize = 23.sp, lineHeight = 31.sp, color = Show.cream))
             }
             Column(Modifier.align(Alignment.BottomCenter), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 paused()
                 ui.stats?.takeIf { it.games > 0 }?.let { s ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BigStat("${s.games}", "parties", Modifier.weight(1f))
-                        BigStat("${(s.wordAccuracy * 100).roundToInt()} %", "mots justes", Modifier.weight(1f))
-                        BigStat(s.holderName ?: "${s.bestScore}", if (s.holderName != null) "tenant" else "record", Modifier.weight(1f))
+                        BigStat("${s.games}", say("parties"), Modifier.weight(1f))
+                        BigStat("${(s.wordAccuracy * 100).roundToInt()} %", say("mots justes"), Modifier.weight(1f))
+                        BigStat(s.holderName ?: "${s.bestScore}", if (s.holderName != null) say("tenant") else say("record"), Modifier.weight(1f))
                     }
                 }
             }
         }
         cards(Modifier.weight(7f).fillMaxHeight()) { _, _ -> Modifier.weight(1f) }
     } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("La Suite !", style = QType.headline)
+        Text(say("La Suite !"), style = QType.headline)
         paused()
         cards(Modifier.fillMaxWidth()) { _, _ -> Modifier.height(116.dp) }
     }
@@ -309,13 +310,13 @@ private fun PlayersScreen(ui: QuizUi, act: QuizAct, wide: Boolean, format: QuizF
             Spacer(Modifier.height(24.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    Eyebrow(when (format) { QuizFormat.match -> "Le tenant du titre, puis le challenger"; QuizFormat.duel -> "Les deux duellistes"; QuizFormat.ensemble -> "Jusqu'à huit joueurs"; else -> "Le joueur" })
-                    Text("Qui joue ?", style = QType.title)
+                    Eyebrow(when (format) { QuizFormat.match -> say("Le tenant du titre, puis le challenger"); QuizFormat.duel -> say("Les deux duellistes"); QuizFormat.ensemble -> say("Jusqu'à huit joueurs"); else -> say("Le joueur") })
+                    Text(say("Qui joue ?"), style = QType.title)
                 }
                 Text("${picked.size} / $maxPlayers", style = QType.number.copy(color = if (canStart) Show.right else Show.muted))
             }
             if (format == QuizFormat.match) ui.stats?.holderName?.let { h ->
-                Text("$h défend le titre · ${ui.stats.holderWins ?: 0} victoire${if ((ui.stats.holderWins ?: 0) > 1) "s" else ""} · cagnotte ${points(ui.stats.holderCagnotte ?: 0)} pts", style = QType.body)
+                Text(say("$h défend le titre · ${ui.stats.holderWins ?: 0} victoire${if ((ui.stats.holderWins ?: 0) > 1) "s" else ""} · cagnotte ${points(ui.stats.holderCagnotte ?: 0)} pts"), style = QType.body)
             }
             Spacer(Modifier.height(24.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 10.dp, start = 6.dp)) {
@@ -324,9 +325,9 @@ private fun PlayersScreen(ui: QuizUi, act: QuizAct, wide: Boolean, format: QuizF
                         val order = picked.indexOf(s.id)
                         val role = when {
                             order < 0 -> null
-                            format == QuizFormat.match -> if (order == 0) "Tenant" else "Challenger"
-                            format == QuizFormat.duel -> "Joueur ${order + 1}"
-                            else -> "Joue"
+                            format == QuizFormat.match -> if (order == 0) say("Tenant") else say("Challenger")
+                            format == QuizFormat.duel -> say("Joueur ${order + 1}")
+                            else -> say("Joue")
                         }
                         PlayerToken(s, role, format == QuizFormat.match && s.id in holders) {
                             picked = if (order >= 0) picked - s.id else (picked + s.id).takeLast(maxPlayers)
@@ -337,18 +338,18 @@ private fun PlayersScreen(ui: QuizUi, act: QuizAct, wide: Boolean, format: QuizF
                 if (format == QuizFormat.ensemble && picked.size > 1) {
                     Spacer(Modifier.height(24.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ToggleRow("Une seule équipe sur cette tablette", team, Modifier.widthIn(max = 560.dp), icon = Icons.Rounded.Groups) { team = it }
+                        ToggleRow(say("Une seule équipe sur cette tablette"), team, Modifier.widthIn(max = 560.dp), icon = Icons.Rounded.Groups) { team = it }
                     }
                 }
                 if (format == QuizFormat.entrainement) {
                     Spacer(Modifier.height(28.dp))
-                    Eyebrow("La chanson (vide = au hasard)")
+                    Eyebrow(say("La chanson (vide = au hasard)"))
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(50)).background(Show.cream).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Search, null, Modifier.size(30.dp), tint = Show.ink)
                         Spacer(Modifier.width(16.dp))
                         Box(Modifier.weight(1f)) {
-                            if (query.isEmpty()) Text(song?.let { "${it.title} · ${it.artist}" } ?: "Chercher un titre ou un artiste", style = QType.subtitle.copy(color = Show.ink.copy(alpha = if (song != null) 1f else 0.55f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (query.isEmpty()) Text(song?.let { "${it.title} · ${it.artist}" } ?: say("Chercher un titre ou un artiste"), style = QType.subtitle.copy(color = Show.ink.copy(alpha = if (song != null) 1f else 0.55f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             BasicTextField(query, { query = it }, Modifier.fillMaxWidth(), textStyle = QType.subtitle.copy(color = Show.ink), singleLine = true, cursorBrush = SolidColor(Show.ink))
                         }
                     }
@@ -363,35 +364,35 @@ private fun PlayersScreen(ui: QuizUi, act: QuizAct, wide: Boolean, format: QuizF
         Glass(Modifier.fillMaxSize(), padding = 24.dp) {
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Juge", style = QType.subtitle)
-                    Segments(listOf<Pair<QuizStrictness?, String>>(null to "Auto", QuizStrictness.strict to "Strict", QuizStrictness.fair to "Juste", QuizStrictness.lenient to "Souple"), strictness) { strictness = it }
-                    Text("Temps pour répondre", style = QType.subtitle)
+                    Text(say("Juge"), style = QType.subtitle)
+                    Segments(listOf<Pair<QuizStrictness?, String>>(null to say("Auto"), QuizStrictness.strict to say("Strict"), QuizStrictness.fair to say("Juste"), QuizStrictness.lenient to say("Souple")), strictness) { strictness = it }
+                    Text(say("Temps pour répondre"), style = QType.subtitle)
                     Segments(listOf(0 to "∞", 15 to "15 s", 30 to "30 s", 60 to "60 s"), timer) { timer = it }
-                    if (format == QuizFormat.match || format == QuizFormat.parcours) ToggleRow(if (format == QuizFormat.match) "Finale pour le gagnant" else "Quitte ou double", finale) { finale = it }
+                    if (format == QuizFormat.match || format == QuizFormat.parcours) ToggleRow(if (format == QuizFormat.match) say("Finale pour le gagnant") else say("Quitte ou double"), finale) { finale = it }
                     if (format == QuizFormat.ensemble) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Manches", Modifier.weight(1f), style = QType.subtitle)
+                        Text(say("Manches"), Modifier.weight(1f), style = QType.subtitle)
                         RoundControl(Icons.Rounded.Remove, null) { rounds = (rounds - 1).coerceAtLeast(3) }
                         Text("$rounds", Modifier.width(64.dp), style = QType.number.copy(fontSize = 36.sp), textAlign = TextAlign.Center)
                         RoundControl(Icons.Rounded.Add, null) { rounds = (rounds + 1).coerceAtMost(20) }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.RecordVoiceOver, null, Modifier.size(30.dp), tint = accent)
-                        Text("  Voix d'origine ${(ui.settings.originalVoice * 100).roundToInt()} %", style = QType.body.copy(color = Show.cream))
+                        Text(say("  Voix d'origine ${(ui.settings.originalVoice * 100).roundToInt()} %"), style = QType.body.copy(color = Show.cream))
                     }
                     Text(when (format) {
-                        QuizFormat.entrainement -> "Jokers illimités"
-                        QuizFormat.match -> "Réécoute dans les thèmes, joker Initiales en finale"
-                        else -> "Jokers : ${ui.settings.jokers.deuxMots} Deux mots, ${ui.settings.jokers.initiales} Initiales, ${ui.settings.jokers.reecoute} Réécoute"
+                        QuizFormat.entrainement -> say("Jokers illimités")
+                        QuizFormat.match -> say("Réécoute dans les thèmes, joker Initiales en finale")
+                        else -> say("Jokers : ${ui.settings.jokers.deuxMots} Deux mots, ${ui.settings.jokers.initiales} Initiales, ${ui.settings.jokers.reecoute} Réécoute")
                     }, style = QType.body.copy(fontSize = 20.sp))
                 }
                 Spacer(Modifier.height(16.dp))
                 if (!canStart) Text(when {
-                    !ui.canControl -> "Seul un hôte peut lancer la partie."
-                    format == QuizFormat.match -> "Choisissez le tenant et un challenger."
-                    two -> "Choisissez deux joueurs."
-                    else -> "Choisissez un joueur."
+                    !ui.canControl -> say("Seul un hôte peut lancer la partie.")
+                    format == QuizFormat.match -> say("Choisissez le tenant et un challenger.")
+                    two -> say("Choisissez deux joueurs.")
+                    else -> say("Choisissez un joueur.")
                 }, style = QType.body.copy(color = Show.butter, fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = 12.dp))
-                BigButton("Commencer", Icons.Rounded.PlayArrow, Modifier.fillMaxWidth(), height = 92.dp, color = format.color, enabled = canStart) { start() }
+                BigButton(say("Commencer"), Icons.Rounded.PlayArrow, Modifier.fillMaxWidth(), height = 92.dp, color = format.color, enabled = canStart) { start() }
             }
         }
     })
@@ -404,7 +405,7 @@ private fun PlayerToken(s: Singer, role: String?, holder: Boolean, toggle: () ->
     Column(Modifier.width(172.dp).press(onClick = toggle).clip(RoundedCornerShape(36.dp)).background(if (on) c else Show.panel).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             Box(Modifier.size(104.dp).background(if (on) Show.cream else c, Forms.of(s.id)), contentAlignment = Alignment.Center) { Text(s.emoji ?: s.name.take(1).uppercase(), fontSize = 46.sp, fontFamily = FlexWide, fontWeight = FontWeight.Black, color = Show.ink) }
-            if (holder) Box(Modifier.align(Alignment.TopEnd).offset(10.dp, (-8).dp).size(44.dp).background(Show.butter, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, "Tenant du titre", Modifier.size(24.dp), tint = Show.ink) }
+            if (holder) Box(Modifier.align(Alignment.TopEnd).offset(10.dp, (-8).dp).size(44.dp).background(Show.butter, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, say("Tenant du titre"), Modifier.size(24.dp), tint = Show.ink) }
         }
         Spacer(Modifier.height(12.dp))
         Text(s.name, style = QType.subtitle.copy(color = if (on) Show.ink else Show.cream), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp))
@@ -417,7 +418,7 @@ private fun AddToken(onClick: () -> Unit) =
     Column(Modifier.width(172.dp).press(onClick = onClick).clip(RoundedCornerShape(36.dp)).background(Show.raised).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(104.dp).background(accent, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(46.dp), tint = Show.ink) }
         Spacer(Modifier.height(12.dp))
-        Text("Ajouter", style = QType.subtitle)
+        Text(say("Ajouter"), style = QType.subtitle)
         Text(" ", style = QType.body.copy(fontSize = 18.sp))
     }
 
@@ -502,23 +503,23 @@ private fun Announce(color: Color, player: QuizPlayer?, q: QuizState, eyebrow: S
 @Composable
 private fun IntroCard(ui: QuizUi, q: QuizState) {
     val p = q.player(ui.me ?: q.currentPlayerIDs.firstOrNull())
-    Announce(q.format.color, p.takeIf { q.format != QuizFormat.ensemble }, q, if (ui.me != null) "C'est parti, à vous ${p?.name.orEmpty()} !" else q.players.joinToString(if (q.players.size == 2) " contre " else ", ") { it.name }, q.format.title, q.format.subtitle)
+    Announce(q.format.color, p.takeIf { q.format != QuizFormat.ensemble }, q, if (ui.me != null) say("C'est parti, à vous ${p?.name.orEmpty()} !") else q.players.joinToString(if (q.players.size == 2) say(" contre ") else ", ") { it.name }, q.format.title, q.format.subtitle)
 }
 
 @Composable
 private fun RoundCard(q: QuizState) {
     val p = q.player(q.currentPlayerIDs.firstOrNull())
     val (eyebrow, title, hint) = when {
-        q.phase == QuizPhase.duelNext -> Triple("Le Duel · manche suivante", "À ${p?.name.orEmpty()} de chanter", q.duelWords?.let { "$it mots à trouver" })
-        q.stage == QuizMatchStage.finale -> Triple("La finale", "${p?.name.orEmpty()} joue la finale", "Cinq paliers dans la même chanson, jusqu'à 20 000 points.")
-        q.stage == QuizMatchStage.common -> Triple("La chanson commune", "${p?.name.orEmpty()} chante", "Chaque mot juste à la suite rapporte 1 point. Au premier faux, le tour s'arrête.")
-        else -> Triple(q.phase.title, p?.let { "À ${it.name}" } ?: q.format.title, null)
+        q.phase == QuizPhase.duelNext -> Triple(say("Le Duel · manche suivante"), say("À ${p?.name.orEmpty()} de chanter"), q.duelWords?.let { say("$it mots à trouver") })
+        q.stage == QuizMatchStage.finale -> Triple(say("La finale"), say("${p?.name.orEmpty()} joue la finale"), say("Cinq paliers dans la même chanson, jusqu'à 20 000 points."))
+        q.stage == QuizMatchStage.common -> Triple(say("La chanson commune"), say("${p?.name.orEmpty()} chante"), say("Chaque mot juste à la suite rapporte 1 point. Au premier faux, le tour s'arrête."))
+        else -> Triple(q.phase.title, p?.let { say("À ${it.name}") } ?: q.format.title, null)
     }
     Announce(q.format.color, p, q, eyebrow, title, hint) {
         q.isolatedIDs?.mapNotNull { q.player(it)?.name }?.takeIf { it.isNotEmpty() && q.stage == QuizMatchStage.common }?.let {
             Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Headphones, null, Modifier.size(32.dp), tint = Show.ink)
-                Text("  ${it.joinToString(", ")} est dans la cabine", style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold))
+                Text(say("  ${it.joinToString(", ")} est dans la cabine"), style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold))
             }
         }
     }
@@ -529,9 +530,9 @@ private fun ThemeBoard(ui: QuizUi, act: QuizAct, q: QuizState) {
     val p = q.player(q.currentPlayerIDs.firstOrNull())
     val mine = ui.decides(q)
     Column(Modifier.fillMaxSize()) {
-        Header(if (q.format == QuizFormat.parcours) "Niveau ${q.levelIndex + 1} sur ${q.levels.size} · ${q.currentLevel ?: ""} points" else "Choix du thème",
-            if (mine) "${p?.name ?: "À vous"}, choisissez" else "${p?.name.orEmpty()} choisit…",
-            if (q.isMatch) "Plus il y a de points, plus il manque de mots. Tout juste ou rien." else null)
+        Header(if (q.format == QuizFormat.parcours) say("Niveau ${q.levelIndex + 1} sur ${q.levels.size} · ${q.currentLevel ?: ""} points") else say("Choix du thème"),
+            if (mine) say("${p?.name ?: "À vous"}, choisissez") else say("${p?.name.orEmpty()} choisit…"),
+            if (q.isMatch) say("Plus il y a de points, plus il manque de mots. Tout juste ou rien.") else null)
         Spacer(Modifier.height(28.dp))
         if (!isWide) Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             q.themes.forEachIndexed { i, t ->
@@ -539,7 +540,7 @@ private fun ThemeBoard(ui: QuizUi, act: QuizAct, q: QuizState) {
                 val ink = if (out) Show.muted else Show.ink
                 Row(Modifier.fillMaxWidth().weight(1f).press(mine && q.chosenThemeID == null) { act.send(ClientMessage.quizChooseTheme(t.id)) }.clip(RoundedCornerShape(32.dp)).background(if (out) Show.panel else hues[i % hues.size]).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(themeIcon(t.symbol), null, Modifier.size(32.dp), tint = ink)
-                    Text(t.name, Modifier.weight(1f).padding(horizontal = 16.dp), style = QType.subtitle.copy(fontSize = 20.sp, color = ink), maxLines = 2)
+                    Text(say(t.name), Modifier.weight(1f).padding(horizontal = 16.dp), style = QType.subtitle.copy(fontSize = 20.sp, color = ink), maxLines = 2)
                     (t.points ?: q.currentLevel.takeIf { !q.practice })?.let { Text("$it", style = QType.headline.copy(fontSize = 36.sp, color = ink)) }
                 }
             }
@@ -567,15 +568,15 @@ private fun ThemeBoard(ui: QuizUi, act: QuizAct, q: QuizState) {
                         Icon(themeIcon(t.symbol), null, Modifier.size(52.dp), tint = if (out) Show.muted else hue)
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { val tileW = maxWidth; Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        val longest = t.name.split(" ").maxOf { it.length }.coerceAtLeast(4)
+                        val longest = say(t.name).split(" ").maxOf { it.length }.coerceAtLeast(4)
                         val fit = (tileW.value / (longest * 0.6f)).coerceIn(17f, if (q.themes.size > 3) 27f else 40f)
-                        Text(t.name, style = QType.subtitle.copy(fontFamily = Flex, fontSize = fit.sp, lineHeight = (fit * 1.15f).sp, color = ink),
+                        Text(say(t.name), style = QType.subtitle.copy(fontFamily = Flex, fontSize = fit.sp, lineHeight = (fit * 1.15f).sp, color = ink),
                             textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val words = t.points?.let { matchThemeWords[it] }
                         Spacer(Modifier.height(10.dp))
                         Text(when {
-                            words != null -> if (words.first == words.last) "${words.first} mots" else "${words.first}–${words.last} mots"
-                            t.count > 0 -> "${t.count} chansons"
+                            words != null -> if (words.first == words.last) say("${words.first} mots") else say("${words.first}–${words.last} mots")
+                            t.count > 0 -> say("${t.count} chansons")
                             else -> " "
                         }, style = QType.body.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink), maxLines = 1)
                     } }
@@ -601,8 +602,8 @@ private fun SongChoice(ui: QuizUi, act: QuizAct, q: QuizState) {
     val theme = q.themes.firstOrNull { it.id == q.chosenThemeID }
     val mine = ui.decides(q)
     Column(Modifier.fillMaxSize()) {
-        Header(theme?.let { listOfNotNull(it.name, it.points?.let { p -> "$p points" }).joinToString(" · ") } ?: if (q.stage == QuizMatchStage.finale) "La finale" else "Choix de la chanson",
-            if (mine) "Laquelle chantez-vous ?" else "${p?.name.orEmpty()} choisit sa chanson…", "L'autre ne sera pas jouée.")
+        Header(theme?.let { listOfNotNull(say(it.name), it.points?.let { p -> say("$p points") }).joinToString(" · ") } ?: if (q.stage == QuizMatchStage.finale) say("La finale") else say("Choix de la chanson"),
+            if (mine) say("Laquelle chantez-vous ?") else say("${p?.name.orEmpty()} choisit sa chanson…"), say("L'autre ne sera pas jouée."))
         Spacer(Modifier.height(28.dp))
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
             q.songChoices.orEmpty().forEachIndexed { i, song ->
@@ -639,7 +640,7 @@ private fun SongReveal(ui: QuizUi, act: QuizAct, q: QuizState) {
             Cover(s, act, Modifier.fillMaxWidth(0.42f).aspectRatio(1f).flipIn(t, 0.05).clip(RoundedCornerShape(40.dp)))
             Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f).flipIn(t, 0.35)) {
-                Eyebrow("La chanson")
+                Eyebrow(say("La chanson"))
                 Spacer(Modifier.height(8.dp))
                 Text(s.title, style = QType.display.copy(fontSize = 64.sp, lineHeight = 68.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(12.dp))
@@ -656,11 +657,11 @@ private fun SongReveal(ui: QuizUi, act: QuizAct, q: QuizState) {
 @Composable
 private fun LevelBadge(q: QuizState) {
     val text = when {
-        q.stage == QuizMatchStage.finale -> if (q.doubleStep) "Quitte ou double" else "Palier ${minOf((q.finaleStep ?: 0) + 1, 5)} · ${points(q.finaleStake ?: 0)} pts"
-        q.stage == QuizMatchStage.common -> "Chanson commune · ligne ${(q.segment ?: 0) + 1}"
-        q.format == QuizFormat.parcours && q.inFinale -> "Quitte ou double"
-        q.format == QuizFormat.duel -> "${q.duelWords ?: q.blank?.wordCount ?: 0} mots"
-        !q.practice && q.currentLevel != null -> "${q.currentLevel} points"
+        q.stage == QuizMatchStage.finale -> if (q.doubleStep) say("Quitte ou double") else say("Palier ${minOf((q.finaleStep ?: 0) + 1, 5)} · ${points(q.finaleStake ?: 0)} pts")
+        q.stage == QuizMatchStage.common -> say("Chanson commune · ligne ${(q.segment ?: 0) + 1}")
+        q.format == QuizFormat.parcours && q.inFinale -> say("Quitte ou double")
+        q.format == QuizFormat.duel -> say("${q.duelWords ?: q.blank?.wordCount ?: 0} mots")
+        !q.practice && q.currentLevel != null -> say("${q.currentLevel} points")
         else -> return
     }
     Row(Modifier.height(52.dp).clip(RoundedCornerShape(50)).background(Show.score).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -693,7 +694,7 @@ private fun SongStage(ui: QuizUi, act: QuizAct, q: QuizState) {
         AnimatedContent(approach && q.blank != null, transitionSpec = { (fadeIn() + slideInVertically { it }) togetherWith (fadeOut() + slideOutVertically { it }) }, label = "bottom") { a ->
             if (a) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 val pulse = rememberInfiniteTransition(label = "p").animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "a")
-                Text(if (ui.me != null) "À vous !" else "Ça arrive…", Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }.clip(RoundedCornerShape(50)).background(Show.butter).padding(horizontal = 36.dp, vertical = 10.dp), style = QType.headline.copy(color = Show.ink))
+                Text(if (ui.me != null) say("À vous !") else say("Ça arrive…"), Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }.clip(RoundedCornerShape(50)).background(Show.butter).padding(horizontal = 36.dp, vertical = 10.dp), style = QType.headline.copy(color = Show.ink))
                 Spacer(Modifier.height(16.dp))
                 q.blank?.let { SlotGrid(q, it, null, editable = false, height = 96.dp) {} }
             } else VoiceBar(ui, act, q)
@@ -711,8 +712,8 @@ private fun VoiceBar(ui: QuizUi, act: QuizAct, q: QuizState) {
     Glass(Modifier.fillMaxWidth(), padding = 14.dp, corner = 44.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundControl(if (shown < 0.02f) Icons.Rounded.VoiceOverOff else Icons.Rounded.RecordVoiceOver, null, color = if (shown < 0.02f) Show.raised else accent) { send(if (shown < 0.02f) 0.6f else 0f) }
-            if (isWide) Text("Voix d'origine", Modifier.padding(horizontal = 16.dp), style = QType.body.copy(color = Show.cream, fontWeight = FontWeight.Bold), maxLines = 1) else Spacer(Modifier.width(10.dp))
-            ShowSlider(v, Modifier.weight(1f), height = 56.dp, step = 0.05f, label = "Voix d'origine", onMove = { shown = it }) { send(it) }
+            if (isWide) Text(say("Voix d'origine"), Modifier.padding(horizontal = 16.dp), style = QType.body.copy(color = Show.cream, fontWeight = FontWeight.Bold), maxLines = 1) else Spacer(Modifier.width(10.dp))
+            ShowSlider(v, Modifier.weight(1f), height = 56.dp, step = 0.05f, label = say("Voix d'origine"), onMove = { shown = it }) { send(it) }
             Text("${(shown * 100).roundToInt()} %", Modifier.width(if (isWide) 104.dp else 72.dp), style = if (isWide) QType.subtitle else QType.body.copy(color = Show.cream), textAlign = TextAlign.End, maxLines = 1)
             if (ui.isHost) { Spacer(Modifier.width(14.dp)); RoundControl(Icons.Rounded.Replay, null) { act.send(ClientMessage.quizControl(QuizCommand.replay)) } }
         }
@@ -763,7 +764,7 @@ private fun SlotGrid(q: QuizState, blank: QuizBlank, playerID: String?, editable
                     Spacer(Modifier.height(6.dp))
                     when {
                         flipped && !right -> q.expectedWords?.getOrNull(i)?.let { Text(it, style = QType.subtitle.copy(color = Show.butter), maxLines = 1) }
-                        verdicts == null -> Text("${blank.letterCounts.getOrNull(i) ?: ""} lettres".trim(), style = QType.body.copy(fontSize = 18.sp))
+                        verdicts == null -> Text(say("${blank.letterCounts.getOrNull(i) ?: ""} lettres").trim(), style = QType.body.copy(fontSize = 18.sp))
                     }
                 }
             }
@@ -794,13 +795,13 @@ private fun AnswerStage(ui: QuizUi, act: QuizAct, q: QuizState, me: String?) {
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Header(when { revealing -> "Révélation"; g?.locked == true -> "Réponse validée"; me != null -> "À vous"; else -> "${who?.name.orEmpty()} répond" },
+                    Header(when { revealing -> say("Révélation"); g?.locked == true -> say("Réponse validée"); me != null -> say("À vous"); else -> say("${who?.name.orEmpty()} répond") },
                         when {
-                            revealing -> "Mot à mot…"
-                            g?.locked == true -> if (me != null) "On attend la révélation" else "${who?.name.orEmpty()} a validé"
-                            me == null -> "${who?.name.orEmpty()} chante la suite"
-                            q.recognition?.typingOnly == true -> "Écrivez la suite"
-                            else -> "Chantez la suite !"
+                            revealing -> say("Mot à mot…")
+                            g?.locked == true -> if (me != null) say("On attend la révélation") else say("${who?.name.orEmpty()} a validé")
+                            me == null -> say("${who?.name.orEmpty()} chante la suite")
+                            q.recognition?.typingOnly == true -> say("Écrivez la suite")
+                            else -> say("Chantez la suite !")
                         }, color = if (revealing) Show.cream else who?.let { hexColor(it.colorHex) } ?: Show.cream)
                 }
                 if (open && q.recognition?.typingOnly != true) MicRing(ui, act, q, me!!)
@@ -820,11 +821,11 @@ private fun AnswerStage(ui: QuizUi, act: QuizAct, q: QuizState, me: String?) {
                 AnimatedContent(editing, transitionSpec = { (fadeIn() + slideInVertically { it / 2 }) togetherWith fadeOut() }, label = "bar") { e ->
                     if (e != null) EditBar(e, blank.wordCount, text, { text = it }, { commit(e) }) { editing = null }
                     else Row(Modifier.fillMaxWidth().height(160.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SoftButton(if (isWide) "Rechanter" else "", Icons.Rounded.Mic, height = 72.dp, enabled = open) { act.send(ClientMessage.quizResing(me)) }
+                        SoftButton(if (isWide) say("Rechanter") else "", Icons.Rounded.Mic, height = 72.dp, enabled = open) { act.send(ClientMessage.quizResing(me)) }
                         Spacer(Modifier.width(16.dp))
-                        SoftButton(if (isWide) "Effacer" else "", Icons.Rounded.Backspace, height = 72.dp, enabled = open) { act.send(ClientMessage.quizGuess(List(blank.wordCount) { "" }, me)) }
+                        SoftButton(if (isWide) say("Effacer") else "", Icons.Rounded.Backspace, height = 72.dp, enabled = open) { act.send(ClientMessage.quizGuess(List(blank.wordCount) { "" }, me)) }
                         Spacer(Modifier.weight(1f))
-                        if (isWide) Text(if (g?.locked == true) "Validé" else if (ui.settings.holdToLock) "Maintenez\npour valider" else "Touchez\npour valider", Modifier.padding(end = 24.dp),
+                        if (isWide) Text(if (g?.locked == true) say("Validé") else if (ui.settings.holdToLock) say("Maintenez\npour valider") else say("Touchez\npour valider"), Modifier.padding(end = 24.dp),
                             style = QType.body.copy(color = Show.cream, fontWeight = FontWeight.Bold), textAlign = TextAlign.End)
                         HoldRing(if (isWide) 156.dp else 116.dp, ui.settings.holdToLock, g?.locked == true, color = Show.mint, onDone = { act.send(ClientMessage.quizLock(me)) }) {
                             Icon(if (g?.locked == true) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, Modifier.size(64.dp), tint = if (g?.locked == true) Show.mint else Show.ink)
@@ -853,7 +854,7 @@ private fun MicRing(ui: QuizUi, act: QuizAct, q: QuizState, me: String) {
     val listening = q.listening[me] == true
     val c = if (!ui.micOn) Show.brick else if (listening) Show.mint else Show.butter
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (isWide) Text(when { !ui.micOn -> "Micro coupé"; listening -> "J'écoute…"; else -> "Chantez" }, style = QType.subtitle.copy(color = c), modifier = Modifier.padding(end = 18.dp))
+        if (isWide) Text(when { !ui.micOn -> say("Micro coupé"); listening -> say("J'écoute…"); else -> say("Chantez") }, style = QType.subtitle.copy(color = c), modifier = Modifier.padding(end = 18.dp))
         Box(Modifier.size(if (isWide) 120.dp else 84.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.fillMaxSize().graphicsLayer { val k = 0.62f + 0.38f * level.coerceIn(0f, 1f); scaleX = k; scaleY = k; rotationZ = level * 60f }.background(c, Forms.cookie12))
             Icon(if (ui.micOn) Icons.Rounded.Mic else Icons.Rounded.MicOff, null, Modifier.size(40.dp), tint = Show.ink)
@@ -869,8 +870,8 @@ private fun EditBar(i: Int, count: Int, text: String, change: (String) -> Unit, 
     Glass(Modifier.fillMaxWidth().height(156.dp), Show.butter, 0.dp, 48.dp) {
         Row(Modifier.fillMaxSize().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text("Mot ${i + 1} sur $count", style = QType.subtitle.copy(color = Show.ink))
-                Text("Corrigez-le", style = QType.body.copy(color = Show.ink))
+                Text(say("Mot ${i + 1} sur $count"), style = QType.subtitle.copy(color = Show.ink))
+                Text(say("Corrigez-le"), style = QType.body.copy(color = Show.ink))
             }
             Spacer(Modifier.width(28.dp))
             BasicTextField(text, change, Modifier.weight(1f).focusRequester(focus).clip(RoundedCornerShape(50)).background(Show.cream).padding(horizontal = 32.dp, vertical = 16.dp),
@@ -889,7 +890,7 @@ private fun EditBar(i: Int, count: Int, text: String, change: (String) -> Unit, 
 private fun EnsembleBoard(q: QuizState) {
     val revealing = q.verdicts != null
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Header(if (revealing) "Révélation" else "Tout le monde répond", if (revealing) "Mot à mot…" else "Réponses secrètes")
+        Header(if (revealing) say("Révélation") else say("Tout le monde répond"), if (revealing) say("Mot à mot…") else say("Réponses secrètes"))
         q.expectedWords?.let { e ->
             Text(e.mapIndexed { i, w -> if (i < q.revealedCount) w else "•••" }.joinToString("  "), Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Show.butter).padding(horizontal = 24.dp, vertical = 14.dp), style = QType.title.copy(color = Show.ink))
         }
@@ -910,7 +911,7 @@ private fun EnsembleBoard(q: QuizState) {
                             }, Modifier.weight(1f), fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         } else {
                             Spacer(Modifier.weight(1f))
-                            Text(if (g?.locked == true) "Validé" else "Réfléchit…", style = QType.body.copy(color = if (g?.locked == true) Show.mint else Show.muted, fontWeight = FontWeight.Bold))
+                            Text(if (g?.locked == true) say("Validé") else say("Réfléchit…"), style = QType.body.copy(color = if (g?.locked == true) Show.mint else Show.muted, fontWeight = FontWeight.Bold))
                             Icon(if (g?.locked == true) Icons.Rounded.Lock else Icons.Rounded.MoreHoriz, null, Modifier.padding(start = 12.dp).size(36.dp), tint = if (g?.locked == true) Show.mint else Show.muted)
                         }
                         q.roundPoints?.get(p.id)?.takeIf { it != 0 && revealing }?.let { Text(if (it > 0) "+$it" else "$it", style = QType.title.copy(color = Show.score)) }
@@ -932,17 +933,17 @@ private fun FinaleOffer(ui: QuizUi, act: QuizAct, q: QuizState) {
     val double = parcours || q.doubleStep
     val mine = ui.decides(q)
     Column(Modifier.fillMaxSize()) {
-        Header(if (parcours) "Le Parcours" else "La finale", if (!mine) "${p?.name.orEmpty()} décide…" else if (double) "Quitte ou double ?" else "Je m'arrête ou je continue ?",
+        Header(if (parcours) say("Le Parcours") else say("La finale"), if (!mine) say("${p?.name.orEmpty()} décide…") else if (double) say("Quitte ou double ?") else say("Je m'arrête ou je continue ?"),
             when {
-                parcours -> "$score points en jeu : juste, ils doublent ; une erreur, ils sont divisés par deux."
-                double -> "Un dernier blanc : juste, la cagnotte double. Une erreur : la finale ne rapporte rien."
-                else -> "Une erreur au palier suivant : vous gardez ${points(secured)} pts."
+                parcours -> say("$score points en jeu : juste, ils doublent ; une erreur, ils sont divisés par deux.")
+                double -> say("Un dernier blanc : juste, la cagnotte double. Une erreur : la finale ne rapporte rien.")
+                else -> say("Une erreur au palier suivant : vous gardez ${points(secured)} pts.")
             })
         Spacer(Modifier.height(32.dp))
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            FinaleButton(Modifier.weight(1f), "Je m'arrête", "Je garde ${points(secured)} pts", Icons.Rounded.PanTool, Show.mint, mine) { act.send(ClientMessage.quizFinale(false)) }
-            FinaleButton(Modifier.weight(1f), if (double) "Quitte ou double" else "Je continue",
-                when { parcours -> "${points(score * 2)} ou ${points(score / 2)}"; double -> "${points(stake)} ou 0"; else -> "Palier à ${points(stake)} pts" },
+            FinaleButton(Modifier.weight(1f), say("Je m'arrête"), say("Je garde ${points(secured)} pts"), Icons.Rounded.PanTool, Show.mint, mine) { act.send(ClientMessage.quizFinale(false)) }
+            FinaleButton(Modifier.weight(1f), if (double) say("Quitte ou double") else say("Je continue"),
+                when { parcours -> say("${points(score * 2)} ou ${points(score / 2)}"); double -> say("${points(stake)} ou 0"); else -> say("Palier à ${points(stake)} pts") },
                 Icons.Rounded.LocalFireDepartment, Show.tangerine, mine) { act.send(ClientMessage.quizFinale(true)) }
         }
         val initials = q.jokersLeft[p?.id]?.initiales ?: 0
@@ -950,7 +951,7 @@ private fun FinaleOffer(ui: QuizUi, act: QuizAct, q: QuizState) {
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 JokerToken(QuizJokerKind.initiales, initials, enabled = false, size = 64.dp) {}
-                Text("  Joker Initiales : la première lettre de chaque mot, une fois dans la finale", style = QType.body.copy(color = Show.cream))
+                Text(say("  Joker Initiales : la première lettre de chaque mot, une fois dans la finale"), style = QType.body.copy(color = Show.cream))
             }
         }
     }
@@ -981,8 +982,8 @@ private fun Rail(ui: QuizUi, act: QuizAct, q: QuizState) {
         val free = q.players.filter { it.padID == null }
         if (ui.me == null && ui.myPlayers.isEmpty() && free.isNotEmpty()) Glass(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Vous jouez ?", style = QType.subtitle)
-                free.forEach { p -> BigButton("C'est moi : ${p.name}", null, Modifier.fillMaxWidth(), color = hexColor(p.colorHex)) { act.send(ClientMessage.quizClaim(p.id)) } }
+                Text(say("Vous jouez ?"), style = QType.subtitle)
+                free.forEach { p -> BigButton(say("C'est moi : ${p.name}"), null, Modifier.fillMaxWidth(), color = hexColor(p.colorHex)) { act.send(ClientMessage.quizClaim(p.id)) } }
             }
         }
         if (ui.isHost) HostTools(act, q)
@@ -997,7 +998,7 @@ private fun ScoreBoard(ui: QuizUi, q: QuizState) {
                 FormatIcon(q.format, 48.dp)
                 Column(Modifier.padding(start = 12.dp)) {
                     Text(q.format.title, style = QType.subtitle, maxLines = 1)
-                    (q.stage?.title ?: if (q.format == QuizFormat.ensemble) "Manche ${q.round + 1}" else null)?.let { Text(it, style = QType.body.copy(fontSize = 18.sp, lineHeight = 22.sp), maxLines = 1) }
+                    (q.stage?.title ?: if (q.format == QuizFormat.ensemble) say("Manche ${q.round + 1}") else null)?.let { Text(it, style = QType.body.copy(fontSize = 18.sp, lineHeight = 22.sp), maxLines = 1) }
                 }
             }
             val list = if (q.isMatch) q.matchPlayers else q.players
@@ -1016,9 +1017,9 @@ private fun ScoreBoard(ui: QuizUi, q: QuizState) {
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
                         Text(p.name, style = QType.subtitle.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         when {
-                            q.isIsolated(p.id) -> "dans la cabine"
-                            q.guesses[p.id]?.locked == true -> "a validé"
-                            active -> "sur scène"
+                            q.isIsolated(p.id) -> say("dans la cabine")
+                            q.guesses[p.id]?.locked == true -> say("a validé")
+                            active -> say("sur scène")
                             else -> null
                         }?.let { Text(it, style = QType.body.copy(fontSize = 18.sp, lineHeight = 22.sp, color = ink.copy(alpha = 0.8f))) }
                     }
@@ -1026,12 +1027,12 @@ private fun ScoreBoard(ui: QuizUi, q: QuizState) {
                 }
             }
             if (q.stage == QuizMatchStage.finale) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Show.score).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Cagnotte", Modifier.weight(1f), style = QType.subtitle.copy(color = Show.ink))
+                Text(say("Cagnotte"), Modifier.weight(1f), style = QType.subtitle.copy(color = Show.ink))
                 Text("${points(q.finaleSecured ?: 0)} pts", style = QType.subtitle.copy(color = Show.ink))
             }
             var fresh by remember(q.event) { mutableStateOf(q.event != null && System.currentTimeMillis() + Clock.offsetMs - q.event.at < 5000) }
             LaunchedEffect(q.event) { if (fresh) { delay(5000); fresh = false } }
-            if (fresh) q.event?.let { Text(it.text, Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Show.cream).padding(horizontal = 18.dp, vertical = 12.dp), style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold)) }
+            if (fresh) q.event?.let { Text(say(it.text), Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Show.cream).padding(horizontal = 18.dp, vertical = 12.dp), style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold)) }
         }
     }
 }
@@ -1081,8 +1082,8 @@ private fun VoiceCard(ui: QuizUi, act: QuizAct, q: QuizState) {
     LaunchedEffect(v) { shown = v }
     Glass(Modifier.fillMaxWidth(), padding = 20.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row { Text("Voix d'origine", Modifier.weight(1f), style = QType.subtitle, maxLines = 1); Text("${(shown * 100).roundToInt()} %", style = QType.subtitle) }
-            ShowSlider(v, height = 56.dp, step = 0.05f, label = "Voix d'origine", onMove = { shown = it }) { act.send(ClientMessage.quizVoice((it * 20).roundToInt() / 20.0)) }
+            Row { Text(say("Voix d'origine"), Modifier.weight(1f), style = QType.subtitle, maxLines = 1); Text("${(shown * 100).roundToInt()} %", style = QType.subtitle) }
+            ShowSlider(v, height = 56.dp, step = 0.05f, label = say("Voix d'origine"), onMove = { shown = it }) { act.send(ClientMessage.quizVoice((it * 20).roundToInt() / 20.0)) }
         }
     }
 }
@@ -1108,7 +1109,7 @@ private fun Jokers(act: QuizAct, q: QuizState, me: String) {
     if (kinds.isEmpty()) return
     Glass(Modifier.fillMaxWidth(), padding = 22.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Jokers", style = QType.subtitle)
+            Text(say("Jokers"), style = QType.subtitle)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 kinds.forEach { k ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1125,20 +1126,20 @@ private fun Jokers(act: QuizAct, q: QuizState, me: String) {
 @Composable
 private fun HostTools(act: QuizAct, q: QuizState) {
     var ending by remember { mutableStateOf(false) }
-    if (ending) AskDialog("Finir la partie ?", "Les scores s'arrêtent là.", "Finir", Icons.Rounded.Stop, Show.brick, { ending = false }) { act.send(ClientMessage.quizControl(QuizCommand.end)) }
+    if (ending) AskDialog(say("Finir la partie ?"), say("Les scores s'arrêtent là."), say("Finir"), Icons.Rounded.Stop, Show.brick, { ending = false }) { act.send(ClientMessage.quizControl(QuizCommand.end)) }
     Glass(Modifier.fillMaxWidth(), padding = 22.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                RoundControl(if (q.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (q.paused) "Reprendre" else "Pause", color = if (q.paused) Show.butter else Show.raised) {
+                RoundControl(if (q.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (q.paused) say("Reprendre") else say("Pause"), color = if (q.paused) Show.butter else Show.raised) {
                     act.send(ClientMessage.quizControl(if (q.paused) QuizCommand.resume else QuizCommand.pause))
                 }
-                RoundControl(Icons.Rounded.SkipNext, "Suivant") { act.send(ClientMessage.quizControl(QuizCommand.next)) }
-                RoundControl(Icons.Rounded.FastForward, "Passer") { act.send(ClientMessage.quizControl(QuizCommand.skip)) }
-                RoundControl(Icons.Rounded.Stop, "Fin", color = Show.brick) { ending = true }
+                RoundControl(Icons.Rounded.SkipNext, say("Suivant")) { act.send(ClientMessage.quizControl(QuizCommand.next)) }
+                RoundControl(Icons.Rounded.FastForward, say("Passer")) { act.send(ClientMessage.quizControl(QuizCommand.skip)) }
+                RoundControl(Icons.Rounded.Stop, say("Fin"), color = Show.brick) { ending = true }
             }
-            if (q.phase.isAnswering) SoftButton("Tout valider", Icons.Rounded.Lock, Modifier.fillMaxWidth(), height = 60.dp) { act.send(ClientMessage.quizLock()) }
+            if (q.phase.isAnswering) SoftButton(say("Tout valider"), Icons.Rounded.Lock, Modifier.fillMaxWidth(), height = 60.dp) { act.send(ClientMessage.quizLock()) }
             if (q.verdicts != null) {
-                Text("Arbitre : touchez un mot pour changer son verdict", style = QType.body.copy(fontSize = 20.sp))
+                Text(say("Arbitre : touchez un mot pour changer son verdict"), style = QType.body.copy(fontSize = 20.sp))
                 val ids = if (q.format == QuizFormat.ensemble) q.players.map { it.id } else q.currentPlayerIDs
                 ids.forEach { id ->
                     Text(q.player(id)?.name.orEmpty(), style = QType.body.copy(color = Show.cream, fontWeight = FontWeight.Bold))
@@ -1169,17 +1170,17 @@ private fun Booth(ui: QuizUi, act: QuizAct, q: QuizState, playerID: String, peek
             Column(Modifier.fillMaxWidth(if (isWide) 0.62f else 1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Headphones, null, Modifier.size(56.dp), tint = Show.ink)
-                    Text("  ${p?.name.orEmpty()}, dans la cabine", style = QType.subtitle.copy(color = Show.ink))
+                    Text(say("  ${p?.name.orEmpty()}, dans la cabine"), style = QType.subtitle.copy(color = Show.ink))
                 }
-                Text("Ne regardez pas", style = (if (isWide) QType.display else QType.headline).copy(color = Show.ink))
-                Text("Mettez le casque et détournez les yeux : vous chanterez la même chanson juste après. Le son et les paroles sont cachés.", style = QType.body.copy(fontSize = 24.sp, lineHeight = 32.sp, color = Show.ink))
+                Text(say("Ne regardez pas"), style = (if (isWide) QType.display else QType.headline).copy(color = Show.ink))
+                Text(say("Mettez le casque et détournez les yeux : vous chanterez la même chanson juste après. Le son et les paroles sont cachés."), style = QType.body.copy(fontSize = 24.sp, lineHeight = 32.sp, color = Show.ink))
                 Spacer(Modifier.weight(1f))
                 q.currentPlayerIDs.mapNotNull { q.player(it) }.firstOrNull { it.padID == null || it.padID == ui.myPadID }?.let { other ->
-                    BigButton("${other.name} prend la tablette", Icons.Rounded.Mic, height = 84.dp, color = Show.ink) { act.send(ClientMessage.quizClaim(other.id)) }
+                    BigButton(say("${other.name} prend la tablette"), Icons.Rounded.Mic, height = 84.dp, color = Show.ink) { act.send(ClientMessage.quizClaim(other.id)) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HoldRing(104.dp, hold = true, done = false, color = Show.cream, millis = 1200, onDone = peek) { Icon(Icons.Rounded.Visibility, null, Modifier.size(40.dp), tint = Show.ink) }
-                    Text("  Maintenir pour revenir", style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold))
+                    Text(say("  Maintenir pour revenir"), style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold))
                 }
             }
         }
@@ -1196,7 +1197,7 @@ private fun Results(ui: QuizUi, act: QuizAct, q: QuizState, wide: Boolean, newGa
     val lead = ranked.firstOrNull()
     Panes(wide, main = {
         Column(Modifier.fillMaxSize()) {
-            Header("Résultats · ${q.format.title}", q.title ?: lead?.let { if (q.practice) "Bien chanté, ${it.name} !" else "${it.name} gagne !" } ?: "Partie terminée",
+            Header(say("Résultats · ${q.format.title}"), q.title?.let(::say) ?: lead?.let { if (q.practice) say("Bien chanté, ${it.name} !") else say("${it.name} gagne !") } ?: say("Partie terminée"),
                 color = lead?.let { hexColor(it.colorHex) } ?: Show.cream)
             Spacer(Modifier.height(16.dp))
             // The podium: second, first, third.
@@ -1225,16 +1226,16 @@ private fun Results(ui: QuizUi, act: QuizAct, q: QuizState, wide: Boolean, newGa
                 if (q.isMatch || q.format == QuizFormat.duel) q.champion?.let { c ->
                     Glass(Modifier.fillMaxWidth(), Show.butter, 22.dp) {
                         Column {
-                            Text("Tenant du titre", style = QType.body.copy(color = Show.ink))
+                            Text(say("Tenant du titre"), style = QType.body.copy(color = Show.ink))
                             Text(c.name, style = QType.title.copy(color = Show.ink))
-                            Text("${c.streak} victoire${if (c.streak > 1) "s" else ""} · cagnotte ${points(c.cagnotte ?: 0)} pts", style = QType.body.copy(color = Show.ink))
-                            if (q.stage == QuizMatchStage.finale) Text("Finale : ${points(q.finaleSecured ?: 0)} pts gagnés", style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold))
+                            Text(say("${c.streak} victoire${if (c.streak > 1) "s" else ""} · cagnotte ${points(c.cagnotte ?: 0)} pts"), style = QType.body.copy(color = Show.ink))
+                            if (q.stage == QuizMatchStage.finale) Text(say("Finale : ${points(q.finaleSecured ?: 0)} pts gagnés"), style = QType.body.copy(color = Show.ink, fontWeight = FontWeight.Bold))
                         }
                     }
                 }
                 Glass(Modifier.fillMaxWidth(), padding = 20.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Classement", style = QType.subtitle)
+                        Text(say("Classement"), style = QType.subtitle)
                         ranked.forEachIndexed { i, p ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${i + 1}", Modifier.width(36.dp), style = QType.subtitle.copy(color = Show.muted))
@@ -1247,19 +1248,19 @@ private fun Results(ui: QuizUi, act: QuizAct, q: QuizState, wide: Boolean, newGa
                 }
                 ui.stats?.let { s ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        BigStat("${(s.wordAccuracy * 100).roundToInt()} %", "mots justes", Modifier.weight(1f), Show.panel)
+                        BigStat("${(s.wordAccuracy * 100).roundToInt()} %", say("mots justes"), Modifier.weight(1f), Show.panel)
                         BigStat("${(s.roundAccuracy * 100).roundToInt()} %", "manches", Modifier.weight(1f), Show.panel)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        BigStat("${s.longestStreak}", "meilleure série", Modifier.weight(1f), Show.panel)
-                        BigStat(s.averageSecondsToLock?.let { "%.1f s".format(it) } ?: "${s.jokersUsed}", if (s.averageSecondsToLock != null) "pour valider" else "jokers", Modifier.weight(1f), Show.panel)
+                        BigStat("${s.longestStreak}", say("meilleure série"), Modifier.weight(1f), Show.panel)
+                        BigStat(s.averageSecondsToLock?.let { "%.1f s".format(it) } ?: "${s.jokersUsed}", if (s.averageSecondsToLock != null) say("pour valider") else "jokers", Modifier.weight(1f), Show.panel)
                     }
                 }
                 if (q.challengeAvailable == true && ui.isHost)
-                    SoftButton("Défier ${q.champion?.name.orEmpty()} en duel", Icons.Rounded.People, Modifier.fillMaxWidth(), height = 64.dp) { act.send(ClientMessage.quizControl(QuizCommand.next)) }
+                    SoftButton(say("Défier ${q.champion?.name.orEmpty()} en duel"), Icons.Rounded.People, Modifier.fillMaxWidth(), height = 64.dp) { act.send(ClientMessage.quizControl(QuizCommand.next)) }
             }
-            BigButton("Nouvelle partie", Icons.Rounded.Replay, Modifier.fillMaxWidth(), height = 88.dp, onClick = newGame)
-            if (ui.canControl) SoftButton("Retour au karaoké", Icons.Rounded.Mic, Modifier.fillMaxWidth(), height = 60.dp) { act.setMode(AppMode.karaoke) }
+            BigButton(say("Nouvelle partie"), Icons.Rounded.Replay, Modifier.fillMaxWidth(), height = 88.dp, onClick = newGame)
+            if (ui.canControl) SoftButton(say("Retour au karaoké"), Icons.Rounded.Mic, Modifier.fillMaxWidth(), height = 60.dp) { act.setMode(AppMode.karaoke) }
         }
     })
 }
@@ -1277,11 +1278,11 @@ private fun OutcomeShow(q: QuizState) {
     val who = q.player(q.currentPlayerIDs.firstOrNull())?.name.orEmpty()
     val colors = winners.mapNotNull { q.player(it) }.map { hexColor(it.colorHex) }
     val head = when {
-        bell -> "$who passe devant !"
-        q.stage == QuizMatchStage.common -> if (win) "Ligne juste !" else "Arrêt sur ce mot"
-        q.stage == QuizMatchStage.finale -> if (win) "Palier franchi !" else "La finale s'arrête là"
-        q.format == QuizFormat.parcours && q.inFinale -> if (win) "Légende !" else "Divisé par deux…"
-        else -> if (win) (if (q.format == QuizFormat.ensemble) "Bravo !" else "C'est la suite !") else "Pas tout à fait…"
+        bell -> say("$who passe devant !")
+        q.stage == QuizMatchStage.common -> if (win) say("Ligne juste !") else say("Arrêt sur ce mot")
+        q.stage == QuizMatchStage.finale -> if (win) say("Palier franchi !") else say("La finale s'arrête là")
+        q.format == QuizFormat.parcours && q.inFinale -> if (win) say("Légende !") else say("Divisé par deux…")
+        else -> if (win) (if (q.format == QuizFormat.ensemble) say("Bravo !") else say("C'est la suite !")) else say("Pas tout à fait…")
     }
     val wide = isWide
     Box(Modifier.fillMaxSize().background(Show.night).clickable(remember { MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
@@ -1297,7 +1298,7 @@ private fun OutcomeShow(q: QuizState) {
                 else q.expectedWords?.let { Text(it.joinToString(" "), Modifier.fillMaxWidth(), style = QType.title, textAlign = TextAlign.Center) }
             }
             Row(Modifier.graphicsLayer { val b = ScoreShow.pop(t.value, 0.7).toFloat(); alpha = b.coerceIn(0f, 1f); scaleX = b; scaleY = b }, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                if (q.stage == QuizMatchStage.finale) Text("Cagnotte ${points(q.finaleSecured ?: 0)} pts", Modifier.clip(RoundedCornerShape(50)).background(Show.score).padding(horizontal = 32.dp, vertical = 14.dp), style = QType.title.copy(color = Show.ink))
+                if (q.stage == QuizMatchStage.finale) Text(say("Cagnotte ${points(q.finaleSecured ?: 0)} pts"), Modifier.clip(RoundedCornerShape(50)).background(Show.score).padding(horizontal = 32.dp, vertical = 14.dp), style = QType.title.copy(color = Show.ink))
                 q.roundPoints?.forEach { (id, p) ->
                     if (p != 0) q.player(id)?.let { pl ->
                         Text("${pl.name}  ${if (p > 0) "+${points(p)}" else "$p"}", Modifier.clip(RoundedCornerShape(50)).background(if (p > 0) hexColor(pl.colorHex) else Show.wrong).padding(horizontal = 32.dp, vertical = 14.dp), style = QType.title.copy(color = Show.ink))
@@ -1330,10 +1331,10 @@ private fun GameOverShow(q: QuizState, t: State<Double>, skip: () -> Unit) {
                     if (!q.practice) Text(points(count), style = QType.display.copy(fontSize = (if (total >= 1000) 76 else 130).let { if (wide) it else it / 2 }.sp, lineHeight = (if (total >= 1000) 84 else 138).let { if (wide) it else it / 2 }.sp, color = Show.ink))
                 }
             }
-            Text(when { lead != null -> if (winners.size > 1) winners.joinToString(" & ") { it.name } else lead.name; q.players.size > 1 && top > 0 -> "Égalité !"; else -> "Partie terminée" }, Modifier.clip(RoundedCornerShape(50)).background(Show.cream).padding(horizontal = 40.dp, vertical = 10.dp), style = QType.headline.copy(color = Show.ink), textAlign = TextAlign.Center)
-            if (finale) Text("points gagnés pour la cagnotte", Modifier.clip(RoundedCornerShape(50)).background(Show.night).padding(horizontal = 24.dp, vertical = 8.dp), style = QType.body.copy(color = Show.cream))
-            q.title?.let { Text(it, Modifier.clip(RoundedCornerShape(50)).background(Show.butter).padding(horizontal = 28.dp, vertical = 10.dp), style = QType.title.copy(color = Show.ink)) }
-            Text("Touchez pour voir les résultats", Modifier.graphicsLayer { alpha = ScoreShow.appear(t.value, 2.0).toFloat() }.clip(RoundedCornerShape(50)).background(Show.night).padding(horizontal = 24.dp, vertical = 8.dp), style = QType.body)
+            Text(when { lead != null -> if (winners.size > 1) winners.joinToString(" & ") { it.name } else lead.name; q.players.size > 1 && top > 0 -> say("Égalité !"); else -> say("Partie terminée") }, Modifier.clip(RoundedCornerShape(50)).background(Show.cream).padding(horizontal = 40.dp, vertical = 10.dp), style = QType.headline.copy(color = Show.ink), textAlign = TextAlign.Center)
+            if (finale) Text(say("points gagnés pour la cagnotte"), Modifier.clip(RoundedCornerShape(50)).background(Show.night).padding(horizontal = 24.dp, vertical = 8.dp), style = QType.body.copy(color = Show.cream))
+            q.title?.let { Text(say(it), Modifier.clip(RoundedCornerShape(50)).background(Show.butter).padding(horizontal = 28.dp, vertical = 10.dp), style = QType.title.copy(color = Show.ink)) }
+            Text(say("Touchez pour voir les résultats"), Modifier.graphicsLayer { alpha = ScoreShow.appear(t.value, 2.0).toFloat() }.clip(RoundedCornerShape(50)).background(Show.night).padding(horizontal = 24.dp, vertical = 8.dp), style = QType.body)
         }
     }
 }
