@@ -505,5 +505,6 @@
 "Could not measure the delay": "Impossible de mesurer le retard",
 "Everyone ready?": "Tout le monde est prêt ?",
 "Let's go!": "C'est parti !",
-"This device's mic was cut. Turn it on again to sing.": "Le micro de cet appareil a été coupé. Rallume-le pour chanter."
+"This device's mic was cut. Turn it on again to sing.": "Le micro de cet appareil a été coupé. Rallume-le pour chanter.",
+"Sing! {v} is ready for this device. Get it from {url}": "Sing! {v} est prêt pour cet appareil. Télécharge-le depuis {url}"
 }

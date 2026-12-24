@@ -249,7 +249,9 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
             }
             val latest = info ?: return@launch
             val mine = getApplication<Application>().packageManager.getPackageInfo(getApplication<Application>().packageName, 0).versionName ?: "0"
-            if (newer(latest.appVersion, mine)) _update.value = "The Mac runs Sing! ${latest.appVersion}. Get the new app from ${_saved.value?.endpoint?.base}/sing.apk"
+            // Only the app the Mac really offers counts, not the Mac's own version.
+            val offered = latest.apkVersion ?: return@launch
+            if (newer(offered, mine)) _update.value = tr("Sing! {v} is ready for this device. Get it from {url}").replace("{v}", offered).replace("{url}", "${_saved.value?.endpoint?.base}/sing.apk")
         }
         statusJob?.cancel()
         statusJob = viewModelScope.launch {
@@ -342,8 +344,14 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     private fun reason(e: Throwable, otherwise: String) = (e as? io.github.yohann69.sing.net.ApiException)?.message ?: otherwise
     fun clearToast() { _toast.value = null }
 
+    /** Kept for good on this device, apart from the pairing, so pairing again replaces the earlier one on the Mac. */
+    private val deviceID: String by lazy {
+        val p = getApplication<Application>().getSharedPreferences("device", 0)
+        p.getString("id", null) ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("id", it).apply() }
+    }
+
     fun pair(endpoint: Endpoint, code: String, onDone: (String?) -> Unit) = viewModelScope.launch {
-        runCatching { SingClient(endpoint).pair(code, Build.MODEL ?: "Android", "android") }
+        runCatching { SingClient(endpoint).pair(code, Build.MODEL ?: "Android", "android", deviceID) }
             .onSuccess { r ->
                 val s = Saved(endpoint.copy(name = r.server.name), r.token, r.role, r.padID)
                 persist(s); _saved.value = s; role = s.role; connect(); onDone(null)
@@ -408,14 +416,24 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     fun unpair(padID: String) = viewModelScope.launch { runCatching { client?.unpair(padID) }; loadOwner() }
 
     fun updateOwnerSettings(change: (SingSettings) -> SingSettings) {
-        val s = change(_state.value.settings)
+        val base = _state.value.settings
+        val s = change(base)
         _state.update { it.copy(settings = s) }
-        viewModelScope.launch { runCatching { client?.updateOwnerSettings(s) } }
+        viewModelScope.launch { runCatching { client?.updateOwnerSettings(s, base) }.onFailure { showToast(reason(it, "Could not save")) } }
     }
 
-    fun disconnect() {
+    /** [leaving]: the person chose to go, so the Mac forgets this device too. */
+    fun disconnect(leaving: Boolean = false) {
         notifier.clear()
-        live?.cancel(); client?.close(); client = null
+        quizTurnedMicOn = false
+        _phoneMicOn.value = false
+        val old = client
+        live?.cancel(); client = null
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { phoneMic.stop() }
+            if (leaving) kotlinx.coroutines.withTimeoutOrNull(4_000) { runCatching { old?.unpairSelf() } }
+            old?.close()
+        }
         persist(null); prefs.edit().putString("translate", _language.value).apply(); _saved.value = null; role = null; _state.value = LiveState(); _connected.value = false
     }
 
@@ -556,8 +574,9 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTempo(t: Double) { send(ClientMessage.setTempo(t.coerceIn(0.75, 1.25))) }
     fun updateSettings(change: (SingSettings) -> SingSettings) {
-        val s = change(_state.value.settings)
-        if (send(ClientMessage.updateSettings(s))) _state.update { it.copy(settings = s) }
+        val base = _state.value.settings
+        val s = change(base)
+        if (send(ClientMessage.updateSettings(s, base))) _state.update { it.copy(settings = s) }
     }
 
     // Last, so every flow above exists before the connection starts using them.

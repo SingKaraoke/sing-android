@@ -391,7 +391,7 @@ data class LiveState(
 }
 
 @Serializable
-data class ServerInfo(val name: String, val protocolVersion: Int, val minimumProtocolVersion: Int, val appVersion: String, val livePort: Int? = null, val time: Double? = null)
+data class ServerInfo(val name: String, val protocolVersion: Int, val minimumProtocolVersion: Int, val appVersion: String, val livePort: Int? = null, val time: Double? = null, val apkVersion: String? = null)
 
 @Serializable
 data class ModelInfo(val name: String, val task: String, val bytes: Long)
@@ -400,7 +400,7 @@ data class ModelInfo(val name: String, val task: String, val bytes: Long)
 object Clock { @Volatile var offsetMs: Long = 0 }
 
 @Serializable
-data class PairRequest(val code: String, val deviceName: String, val deviceModel: String, val protocolVersion: Int = SingProtocol.VERSION)
+data class PairRequest(val code: String, val deviceName: String, val deviceModel: String, val protocolVersion: Int = SingProtocol.VERSION, val deviceID: String? = null)
 
 @Serializable
 data class PairResponse(val token: String, val padID: String, val role: PadRole, val server: ServerInfo)
@@ -578,7 +578,8 @@ object ClientMessage {
     fun move(entryID: String, toIndex: Int) = msg("move", buildJsonObject { put("entryID", entryID); put("toIndex", toIndex) })
     fun transport(command: String) = msg("transport", buildJsonObject { put("command", command) })
     fun setGuideVocal(v: Double) = msg("setGuideVocal", buildJsonObject { put("value", v) })
-    fun updateSettings(s: SingSettings) = msg("updateSettings", enc(s))
+    /** [base]: the settings seen before the change, so the Mac only applies the difference. */
+    fun updateSettings(s: SingSettings, base: SingSettings) = buildJsonObject { put("type", "updateSettings"); put("data", enc(s)); put("base", enc(base)) }.toString()
     fun request(track: CatalogTrack, singerIDs: List<Long>) =
         msg("request", buildJsonObject { put("track", enc(track)); put("singerIDs", enc(singerIDs)) })
     fun dismissRequest(id: String) = msg("dismissRequest", buildJsonObject { put("entryID", id) })

@@ -118,7 +118,7 @@ private fun SettingsHome(vm: PadViewModel, openPanel: ((LiveTab) -> Unit)?, sele
         }
         if (!vm.isHost) item { Text(tr("Only host pads can change the TV display and party settings."), style = MaterialTheme.typography.bodySmall, color = Show.muted) }
     }
-    if (leaving) AskDialog("${tr("Disconnect")} ?", saved?.endpoint?.name, tr("Disconnect"), Icons.Rounded.Logout, Show.brick, { leaving = false }) { vm.disconnect() }
+    if (leaving) AskDialog("${tr("Disconnect")} ?", saved?.endpoint?.name, tr("Disconnect"), Icons.Rounded.Logout, Show.brick, { leaving = false }) { vm.disconnect(leaving = true) }
 }
 
 private fun LazyListScope.meSection(vm: PadViewModel) {

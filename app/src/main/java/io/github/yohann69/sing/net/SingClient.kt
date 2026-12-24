@@ -99,10 +99,10 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
         return json.decodeFromString(check(r))
     }
 
-    suspend fun pair(code: String, deviceName: String, model: String): PairResponse {
+    suspend fun pair(code: String, deviceName: String, model: String, deviceID: String): PairResponse {
         val r = http.post(endpoint.base + "/v1/pair") {
             contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(PairRequest.serializer(), PairRequest(code.trim(), deviceName, model)))
+            setBody(json.encodeToString(PairRequest.serializer(), PairRequest(code.trim(), deviceName, model, deviceID = deviceID)))
         }
         return json.decodeFromString(check(r))
     }
@@ -178,7 +178,12 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
     suspend fun unlockOwner(pin: String): OwnerSession = send(HttpMethod.Post, "/v1/owner/unlock", "{\"pin\":\"${pin.filter { it.isDigit() }}\"}")
     suspend fun ownerOverview(): OwnerOverview = get("/v1/owner")
     suspend fun clearCache(r: ClearCacheRequest): ClearCacheResult = send(HttpMethod.Post, "/v1/owner/storage/clear", json.encodeToString(ClearCacheRequest.serializer(), r))
-    suspend fun updateOwnerSettings(s: SingSettings): SingSettings = send(HttpMethod.Put, "/v1/owner/settings", json.encodeToString(SingSettings.serializer(), s))
+    suspend fun updateOwnerSettings(s: SingSettings, base: SingSettings): SingSettings {
+        val body = kotlinx.serialization.json.JsonObject((json.encodeToJsonElement(SingSettings.serializer(), s) as kotlinx.serialization.json.JsonObject) + ("base" to json.encodeToJsonElement(SingSettings.serializer(), base)))
+        return send(HttpMethod.Put, "/v1/owner/settings", body.toString())
+    }
+    /** This device leaves: its own pairing ends on the Mac. */
+    suspend fun unpairSelf() { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Delete, "/v1/pad", "{}") }
     suspend fun unpair(padID: String) { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Delete, "/v1/owner/pads/$padID", "{}") }
 
     private suspend inline fun <reified T> send(method: HttpMethod, path: String, body: String): T {
