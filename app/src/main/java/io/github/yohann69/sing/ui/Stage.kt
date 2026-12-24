@@ -53,7 +53,7 @@ fun StageScreen(vm: PadViewModel, wide: Boolean, visible: () -> Boolean, search:
         detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = { if (dragged < -120f) openPanel(LiveTab.Sound) }) { _, dy -> dragged += dy }
     }.padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (!playing) IdleStage(Modifier.weight(1f), search)
+            if (!playing) IdleStage(vm, Modifier.weight(1f), search)
             else {
                 SongHeader(vm, wide) { prompter = true }
                 PartPicker(vm)
@@ -67,12 +67,28 @@ fun StageScreen(vm: PadViewModel, wide: Boolean, visible: () -> Boolean, search:
 
 /** Nobody sings: the set in full colour, and one thing to do. */
 @Composable
-private fun IdleStage(modifier: Modifier, search: () -> Unit) {
+private fun IdleStage(vm: PadViewModel, modifier: Modifier, search: () -> Unit) {
+    // Songs wait but nothing plays: back from the quiz, or Sing! was reopened on the Mac.
+    val first = vm.watch { it.queue.firstOrNull() }.takeIf { vm.canControlLive }
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(40.dp)).background(Show.night).drawBehind { arches(true, Offset(size.width, size.height), if (size.width > size.height) 0.72f else 0.5f) }) {
         Column(Modifier.align(Alignment.TopStart).padding(if (isWide) 28.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Text(tr("Whose turn is it?"), style = if (isWide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall)
-            Text(tr("Pick a song and the stage is yours."), style = MaterialTheme.typography.bodyLarge, color = Show.muted)
-            BigButton(tr("Find a song"), Icons.Rounded.Search, height = 72.dp, color = Show.butter, onClick = search)
+            val title = if (isWide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall
+            if (first != null) {
+                Text(tr("Everyone ready?"), style = title)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Artwork(vm, first.song, 72, 20)
+                    Column(Modifier.weight(1f, fill = false)) {
+                        Text(first.song.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(first.singers.joinToString(" & ") { it.name }.ifEmpty { first.song.artist }, style = MaterialTheme.typography.bodyLarge, color = Show.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                BigButton(tr("Let's go!"), Icons.Rounded.PlayArrow, height = 88.dp, color = Show.butter) { vm.transport("play") }
+                SoftButton(tr("Find a song"), Icons.Rounded.Search, onClick = search)
+            } else {
+                Text(tr("Whose turn is it?"), style = title)
+                Text(tr("Pick a song and the stage is yours."), style = MaterialTheme.typography.bodyLarge, color = Show.muted)
+                BigButton(tr("Find a song"), Icons.Rounded.Search, height = 72.dp, color = Show.butter, onClick = search)
+            }
         }
     }
 }
@@ -224,7 +240,7 @@ private fun Dock(vm: PadViewModel, wide: Boolean, playing: Boolean, open: (LiveT
                 if (host) {
                     val going = vm.watch { it.nowPlaying.state == PlaybackState.playing }
                     RoundButton(Icons.Rounded.Replay, tr("Restart")) { vm.transport("restart") }
-                    PlayCookie(going, if (wide) 88.dp else 72.dp, label = tr("Play or pause")) { vm.transport("pause") }
+                    PlayCookie(going, if (wide) 88.dp else 72.dp, label = tr("Play or pause")) { vm.playOrPause() }
                     RoundButton(Icons.Rounded.SkipNext, tr("Next song")) { vm.transport("skip") }
                 }
                 SongProgress(vm, Modifier.weight(1f).padding(horizontal = 8.dp))
@@ -308,7 +324,7 @@ fun MiniPlayer(vm: PadViewModel, onOpen: () -> Unit) {
             Text(np.currentLine ?: e.song.artist, color = Show.ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (vm.canControlLive) {
-            PlayCookie(np.state == PlaybackState.playing, 56.dp, Show.cream, label = tr("Play or pause")) { vm.transport("pause") }
+            PlayCookie(np.state == PlaybackState.playing, 56.dp, Show.cream, label = tr("Play or pause")) { vm.playOrPause() }
             Spacer(Modifier.width(10.dp))
             RoundButton(Icons.Rounded.SkipNext, tr("Next song"), color = Show.ink) { vm.transport("skip") }
         }

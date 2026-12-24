@@ -502,5 +502,8 @@
 "The Wi-Fi is slow: use 5 GHz and keep the tablet near the router.": "Le Wi-Fi est lent : passe en 5 GHz et garde la tablette près de la box.",
 "The sound goes through the TV, which macOS cannot time: measure with a beep to see what it adds.": "Le son passe par la TV, que macOS ne sait pas chronométrer : mesure avec un bip pour voir ce qu'elle ajoute.",
 "The beep was not heard: pause the music, raise All voices and keep the tablet in the room": "Le bip n'a pas été entendu : mets la musique en pause, monte « Toutes les voix » et garde la tablette dans la pièce",
-"Could not measure the delay": "Impossible de mesurer le retard"
+"Could not measure the delay": "Impossible de mesurer le retard",
+"Everyone ready?": "Tout le monde est prêt ?",
+"Let's go!": "C'est parti !",
+"This device's mic was cut. Turn it on again to sing.": "Le micro de cet appareil a été coupé. Rallume-le pour chanter."
 }

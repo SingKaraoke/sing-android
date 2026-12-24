@@ -85,6 +85,31 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var micCheck: Job? = null
+
+    /**
+     * After a cut, or when Sing! restarted on the Mac, the Mac no longer knows this mic: it asks for a new key, so nobody
+     * sings unheard while the button says the mic is on.
+     */
+    private fun restorePhoneMic(s: LiveState) {
+        fun known(st: LiveState) = st.micSources == null || st.micSources.any { it.id == mySourceId }
+        if (!_phoneMicOn.value || known(s) || micCheck?.isActive == true) return
+        micCheck = viewModelScope.launch {
+            // The state on its way may simply be older than the mic.
+            kotlinx.coroutines.delay(1_200)
+            micLock.withLock {
+                if (!_phoneMicOn.value || !_connected.value || known(_state.value)) return@withLock
+                if (!startPhoneMic(announce = false)) micLost()
+            }
+        }
+    }
+
+    private suspend fun micLost() {
+        _phoneMicOn.value = false
+        withContext(Dispatchers.IO) { phoneMic.stop() }
+        showToast("This device's mic was cut. Turn it on again to sing.")
+    }
+
     private var micSentFor: io.github.yohann69.sing.protocol.PhoneMicStart? = null
 
     private val _micDelay = MutableStateFlow<io.github.yohann69.sing.protocol.PhoneMicLatency?>(null)
@@ -106,10 +131,10 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         _beeping.value = false
     }
 
-    private suspend fun startPhoneMic(announce: Boolean) {
-        val host = _saved.value?.endpoint?.host ?: return
+    private suspend fun startPhoneMic(announce: Boolean): Boolean {
+        val host = _saved.value?.endpoint?.host ?: return false
         val start = io.github.yohann69.sing.protocol.PhoneMicStart(_singer.value, myVoice())
-        runCatching { client?.startPhoneMic(start) }
+        return runCatching { client?.startPhoneMic(start) }
             .onSuccess { s ->
                 if (s != null) {
                     withContext(Dispatchers.IO) { phoneMic.start(host, s.port, s.key, s.sampleRate) }; _phoneMicOn.value = true; micSentFor = start
@@ -117,6 +142,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             .onFailure { showToast(reason(it, "Could not start the mic")) }
+            .getOrNull() != null
     }
 
     /** Tells the Mac again who sings into this phone when the singer or the duet part changes. */
@@ -392,7 +418,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun handle(m: ServerMessage) {
         when (m) {
-            is ServerMessage.State -> { _state.value = m.state; guestsLive = m.state.settings.privacy.guestsControlLive; refreshLyrics(); notifier.update(m.state, _singer.value, true); syncPhoneMic() }
+            is ServerMessage.State -> { _state.value = m.state; guestsLive = m.state.settings.privacy.guestsControlLive; refreshLyrics(); notifier.update(m.state, _singer.value, true); syncPhoneMic(); restorePhoneMic(m.state) }
             is ServerMessage.Position -> _state.update { it.copy(nowPlaying = it.nowPlaying.copy(positionMs = m.positionMs, positionAt = m.at)) }
             is ServerMessage.Progress -> _state.update {
                 val map = it.preparingByID.toMutableMap()
@@ -491,16 +517,18 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun transport(cmd: String) {
-        if (!send(ClientMessage.transport(cmd)) || cmd != "pause") return
+        if (!send(ClientMessage.transport(cmd)) || cmd !in listOf("play", "pause")) return
         play {
             val at = (System.currentTimeMillis() + io.github.yohann69.sing.protocol.Clock.offsetMs).toDouble()
             when (it.state) {
-                PlaybackState.playing -> it.copy(state = PlaybackState.paused, positionMs = it.estimatedPositionMs(), positionAt = at)
-                PlaybackState.paused -> it.copy(state = PlaybackState.playing, positionAt = at)
+                PlaybackState.playing -> if (cmd == "pause") it.copy(state = PlaybackState.paused, positionMs = it.estimatedPositionMs(), positionAt = at) else it
+                PlaybackState.paused -> if (cmd == "play") it.copy(state = PlaybackState.playing, positionAt = at) else it
                 else -> it
             }
         }
     }
+    /** Says what this person sees and wants, so two people pressing together do not cancel each other. */
+    fun playOrPause() = transport(if (_state.value.nowPlaying.state == PlaybackState.playing) "pause" else "play")
     fun guideVocal(v: Double) { if (send(ClientMessage.setGuideVocal(v))) play { it.copy(guideVocal = v) } }
     fun setKey(k: Int) { val n = k.coerceIn(-6, 6); if (send(ClientMessage.setKey(n))) play { it.copy(keyShift = n) } }
     fun setLyricOffset(ms: Int) { val n = ms.coerceIn(-5000, 5000); if (send(ClientMessage.setLyricOffset(n))) play { it.copy(lyricOffsetMs = n) } }
