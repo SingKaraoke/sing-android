@@ -136,7 +136,7 @@ private fun AvatarCard(s: Singer, current: Boolean, index: Int, onLongClick: (()
     ) {
         val ink = if (current) Show.ink else Show.cream
         Box(contentAlignment = Alignment.Center) {
-            Box(Modifier.size(112.dp).clip(Forms.of(s.id)).background(if (current) Show.cream else c), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(112.dp).background(if (current) Show.cream else c, Forms.of(s.id)), contentAlignment = Alignment.Center) {
                 Text(s.emoji ?: s.name.take(1).uppercase(), fontSize = 50.sp, fontFamily = FlexWide, fontWeight = FontWeight.Black, color = Show.ink)
             }
             if (s.prefs?.hasPIN == true) Box(Modifier.align(Alignment.BottomEnd).size(34.dp).clip(CircleShape).background(Show.cream), contentAlignment = Alignment.Center) {
@@ -151,9 +151,8 @@ private fun AvatarCard(s: Singer, current: Boolean, index: Int, onLongClick: (()
 @Composable
 private fun NewCard(onClick: () -> Unit) {
     Column(Modifier.press(onClick = onClick).clip(RoundedCornerShape(36.dp)).background(Show.raised).padding(vertical = 22.dp, horizontal = 12.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(112.dp).clip(Forms.cookie).background(accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, null, Modifier.size(56.dp), tint = Show.ink) }
-        Text(tr("New singer"), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(" ", style = MaterialTheme.typography.labelMedium)
+        Box(Modifier.size(112.dp).background(accent, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, null, Modifier.size(56.dp), tint = Show.ink) }
+        Text(tr("New singer"), Modifier.padding(top = 12.dp).height(44.dp), style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
     }
 }
 

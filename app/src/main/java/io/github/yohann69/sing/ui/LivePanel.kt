@@ -151,7 +151,7 @@ private fun SourceRow(vm: PadViewModel, s: MicSource, enabled: Boolean, mineLabe
     LaunchedEffect(s.gain) { shown = s.gain.toFloat() }
     Column(Modifier.alpha(if (enabled) 1f else 0.5f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(Forms.of(s.id.hashCode().toLong())).background(if (s.muted) Show.raised else tint), contentAlignment = Alignment.Center) { Icon(if (s.kind == "phone") Icons.Rounded.TabletAndroid else Icons.Rounded.Mic, null, Modifier.size(22.dp), tint = if (s.muted) Show.cream else Show.ink) }
+            Box(Modifier.size(44.dp).background(if (s.muted) Show.raised else tint, Forms.of(s.id.hashCode().toLong())), contentAlignment = Alignment.Center) { Icon(if (s.kind == "phone") Icons.Rounded.TabletAndroid else Icons.Rounded.Mic, null, Modifier.size(22.dp), tint = if (s.muted) Show.cream else Show.ink) }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(mineLabel ?: s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 FlatBar({ if (s.muted) 0f else levels.value[s.id] ?: 0f }, height = 6.dp, color = tint)

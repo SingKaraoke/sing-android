@@ -262,7 +262,7 @@ fun ShowSlider(value: Float, modifier: Modifier = Modifier, range: ClosedFloatin
                 val z = inset + zero * (size.width - 2 * inset)
                 drawRoundRect(c, Offset(minOf(x, z), top), Size(abs(x - z).coerceAtLeast(2f), track), CornerRadius(6f))
                 drawCircle(Show.line, 3.dp.toPx(), Offset(z, size.height / 2))
-            } else drawRoundRect(c, Offset(0f, top), Size(x + inset * 0.9f, track), r)
+            } else if (f > 0.004f) drawRoundRect(c, Offset(0f, top), Size(x + inset * 0.9f, track), r)
             drawRoundRect(if (enabled) Show.cream else Show.muted, Offset(x - 4.dp.toPx(), 0f), Size(8.dp.toPx(), size.height), CornerRadius(4.dp.toPx()))
         })
 }
@@ -312,7 +312,7 @@ fun ItemRow(title: String, modifier: Modifier = Modifier, detail: String? = null
 @Composable
 fun Heading(t: String, icon: ImageVector? = null, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) =
     Row(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { Box(Modifier.size(40.dp).clip(Forms.cookie).background(accent), contentAlignment = Alignment.Center) { Icon(it, null, Modifier.size(22.dp), tint = Show.ink) }; Spacer(Modifier.width(12.dp)) }
+        icon?.let { Box(Modifier.size(40.dp).background(accent, Forms.cookie), contentAlignment = Alignment.Center) { Icon(it, null, Modifier.size(22.dp), tint = Show.ink) }; Spacer(Modifier.width(12.dp)) }
         Text(t, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         trailing?.invoke()
     }
@@ -331,7 +331,7 @@ fun PageTitle(t: String, close: (() -> Unit)? = null, trailing: (@Composable Row
 /** A person: their colour, their emoji or initial, and their own shape. */
 @Composable
 fun Face(name: String, emoji: String?, color: Color, size: Dp, modifier: Modifier = Modifier, seed: Long = name.hashCode().toLong()) =
-    Box(modifier.size(size).clip(Forms.of(seed)).background(color), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).background(color, Forms.of(seed)), contentAlignment = Alignment.Center) {
         Text(emoji ?: name.take(1).uppercase(), style = TextStyle(fontFamily = FlexWide, fontWeight = FontWeight.Black, fontSize = (size.value * if (emoji != null) 0.46f else 0.42f).sp, color = Show.ink, textAlign = TextAlign.Center), maxLines = 1)
     }
 
@@ -364,7 +364,7 @@ fun PlayCookie(playing: Boolean, size: Dp, color: Color = accent, enabled: Boole
 @Composable
 fun Loading(modifier: Modifier = Modifier, size: Dp = 40.dp, color: Color = accent) {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "wait").animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100)), label = "turn")
-    Box(modifier.size(size).graphicsLayer { rotationZ = t.value }.clip(Forms.clover).background(color))
+    Box(modifier.size(size).graphicsLayer { rotationZ = t.value }.background(color, Forms.clover))
 }
 
 /** A short message at the top, in every mode. */

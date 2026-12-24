@@ -219,8 +219,8 @@ private fun SwipeToRemove(vm: PadViewModel, e: QueueEntry, canRemove: Boolean, c
     }
     if (!canRemove) { content(); return }
     val swipe = rememberSwipeToDismissBoxState()
-    LaunchedEffect(swipe.currentValue) { if (swipe.currentValue == SwipeToDismissBoxValue.EndToStart) { asking = true; swipe.snapTo(SwipeToDismissBoxValue.Settled) } }
-    SwipeToDismissBox(swipe, enableDismissFromStartToEnd = false, backgroundContent = {
+    val scope = rememberCoroutineScope()
+    SwipeToDismissBox(swipe, enableDismissFromStartToEnd = false, onDismiss = { asking = true; scope.launch { swipe.snapTo(SwipeToDismissBoxValue.Settled) } }, backgroundContent = {
         if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) Row(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Show.brick).padding(horizontal = 20.dp), Arrangement.End, Alignment.CenterVertically) {
             Text(tr("Remove"), color = Show.ink, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.width(8.dp)); Icon(Icons.Rounded.Delete, null, tint = Show.ink)
         }

@@ -88,7 +88,7 @@ fun OwnerPanel(vm: PadViewModel, padding: PaddingValues) {
                     }
                 }
                 items(st.categories) { c ->
-                    ItemRow(c.name, detail = "${size(c.bytes)} · ${c.items}", leading = { Box(Modifier.size(28.dp).clip(Forms.cookie).background(categoryColors[c.id] ?: Show.muted)) }) {
+                    ItemRow(c.name, detail = "${size(c.bytes)} · ${c.items}", leading = { Box(Modifier.size(28.dp).background(categoryColors[c.id] ?: Show.muted, Forms.cookie)) }) {
                         if (c.clearable && c.bytes > 0) SoftButton(tr("Clear"), height = 44.dp) { confirm = ClearCacheRequest(category = c.id) }
                     }
                 }

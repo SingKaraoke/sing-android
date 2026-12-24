@@ -98,13 +98,13 @@ class ShowRandom(key: String) {
 
 /** The light and paper effects. Everything is read and painted inside the frame: nothing recomposes. */
 @Composable
-fun ScoreShowEffects(t: () -> Double, key: String, tier: ScoreShow.Tier, colors: List<Color>, confetti: Boolean, focus: () -> Offset, modifier: Modifier = Modifier) {
+fun ScoreShowEffects(t: () -> Double, key: String, tier: ScoreShow.Tier, colors: List<Color>, confetti: Boolean, focus: () -> Offset, modifier: Modifier = Modifier, paperOnly: Boolean = false) {
     val rnd = remember(key) { ShowRandom(key) }
     val s = LocalDensity.current.density * 0.7f
     Canvas(modifier.fillMaxSize()) {
         val base = colors.ifEmpty { listOf(Show.cream) }
         val f = focus()
-        ShowPainter(this, t(), rnd, tier, base, base + ScoreShow.vivid, confetti, s.toDouble(), Offset(size.width * f.x, size.height * f.y)).paint()
+        ShowPainter(this, t(), rnd, tier, base, base + ScoreShow.vivid, confetti, s.toDouble(), Offset(size.width * f.x, size.height * f.y)).run { if (paperOnly) paper() else paint() }
     }
 }
 
@@ -141,6 +141,14 @@ private class ShowPainter(
         d.drawCircle(Brush.radialGradient(colors, at, r.toFloat()), r.toFloat(), at, blendMode = BlendMode.Plus)
     }
 
+    /** Over an already bright set: only what flies, no light. */
+    fun paper() {
+        sparks(ScoreShow.BURST, 160, 1, 1500.0)
+        sparks(ScoreShow.STAMP, 70, 2, 1000.0)
+        fireworks()
+        confettiCannons()
+    }
+
     fun paint() {
         vignette()
         nebula()
@@ -166,7 +174,7 @@ private class ShowPainter(
     }
 
     private fun nebula() {
-        val al = min(1.0, t) * (0.16 + 0.14 * settle)
+        val al = min(1.0, t) * (0.07 + 0.07 * settle)
         if (al <= 0) return
         for (i in 0 until 6) {
             val ang = rnd(i, 101) * PI * 2 + t * (0.05 + 0.05 * rnd(i, 102)) * (if (i % 2 == 0) 1 else -1)
@@ -338,7 +346,7 @@ private class ShowPainter(
         if (t <= ScoreShow.BURST || settle <= 0) return
         val count = listOf(0, 10, 14, 18)[tier.ordinal]
         if (count == 0) return
-        val al = min(1.0, (t - ScoreShow.BURST) / 1.2) * settle * (if (tier == ScoreShow.Tier.Legend) 0.2 else 0.12)
+        val al = min(1.0, (t - ScoreShow.BURST) / 1.2) * settle * 0.62
         val len = diag * 0.75
         for (i in 0 until count) {
             val ang = i.toDouble() / count * PI * 2 + t * 0.12
@@ -349,8 +357,7 @@ private class ShowPainter(
                 lineTo((cx + cos(ang + wd) * len).toFloat(), (cy + sin(ang + wd) * len).toFloat())
                 close()
             }
-            val col = if (tier == ScoreShow.Tier.Legend) ScoreShow.gold else hue(i)
-            d.drawPath(path, Brush.radialGradient(listOf(col.copy(alpha = a(al)), Color.Transparent), c, len.toFloat()), blendMode = BlendMode.Plus)
+            d.drawPath(path, ScoreShow.vivid[i % 4].copy(alpha = a(al)))
         }
     }
 
@@ -523,7 +530,7 @@ fun ScoreMedallion(t: () -> Double, total: Int?, grade: String?, color: Color, d
     val d = diameter.value
     val shown by remember(total) { derivedStateOf { ScoreShow.countUp(total ?: 0, t()) } }
     Box(Modifier.size(diameter).graphicsLayer { val land = ScoreShow.pop(t(), ScoreShow.BURST).toFloat(); scaleX = 0.2f + 0.8f * land; scaleY = scaleX; alpha = min(1f, land * 3).coerceAtLeast(0f) }, contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = (t() * 6).toFloat() }.clip(Forms.cookie12).background(color))
+        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = (t() * 6).toFloat() }.background(color, Forms.cookie12))
         if (total != null) Canvas(Modifier.fillMaxSize(0.78f)) {
             val w = size.minDimension * 0.045f
             drawCircle(Show.ink.copy(alpha = 0.16f), size.minDimension / 2 - w, style = Stroke(w))
@@ -538,7 +545,7 @@ fun ScoreMedallion(t: () -> Double, total: Int?, grade: String?, color: Color, d
             if (grade != null) Box(
                 Modifier.align(Alignment.Center).offset(x = diameter * 0.38f, y = diameter * 0.34f).size(diameter * 0.32f)
                     .graphicsLayer { val now = t(); val sc = if (now < ScoreShow.STAMP) 3f else 3f - 2f * ScoreShow.pop(now, ScoreShow.STAMP).toFloat(); scaleX = sc; scaleY = sc; rotationZ = -12f; alpha = ScoreShow.appear(now, ScoreShow.STAMP, 0.12).toFloat() }
-                    .clip(Forms.burst).background(if (color == Show.score) Show.cream else Show.score),
+                    .background(if (color == Show.score) Show.cream else Show.score, Forms.burst),
                 contentAlignment = Alignment.Center,
             ) { Text(grade, fontFamily = FlexWide, fontSize = (d * 0.15f).sp, fontWeight = FontWeight.Black, color = Show.ink) }
         }
@@ -594,7 +601,7 @@ fun ScoreShowScreen(r: PerformanceResult, mine: SingerScore?, confetti: Boolean,
         ScoreShowEffects(t, r.entryID, ScoreShow.tier(grade), colors, confetti, focus)
         val score = @Composable { m: Modifier ->
             Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.rise { ScoreShow.appear(t(), 0.2) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.rise { ScoreShow.appear(t(), 0.2) }.clip(RoundedCornerShape(32.dp)).background(Show.night).padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(r.songTitle, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(mine?.name ?: r.singers.joinToString(" & ") { it.name }, style = MaterialTheme.typography.bodyLarge, color = Show.muted)
                 }
@@ -615,7 +622,7 @@ fun ScoreShowScreen(r: PerformanceResult, mine: SingerScore?, confetti: Boolean,
                                 Text(tr(c.name), color = Show.ink, style = MaterialTheme.typography.titleLarge)
                                 if (c.note.isNotBlank()) Text(tr(c.note), color = Show.ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Box(Modifier.size(60.dp).clip(Forms.cookie).background(Show.ink), contentAlignment = Alignment.Center) { Text("$n", color = hue, style = MaterialTheme.typography.titleMedium) }
+                            Box(Modifier.size(60.dp).background(Show.ink, Forms.cookie), contentAlignment = Alignment.Center) { Text("$n", color = hue, style = MaterialTheme.typography.titleMedium) }
                         }
                     }
                 }

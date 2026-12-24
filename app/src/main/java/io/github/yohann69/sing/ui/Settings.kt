@@ -94,7 +94,7 @@ private fun SettingsHome(vm: PadViewModel, openPanel: ((LiveTab) -> Unit)?, sele
         items(SettingsPage.entries.filter { !it.hostOnly || vm.isHost || (vm.canControlLive && it in listOf(SettingsPage.Sound, SettingsPage.Party)) }, key = { it.name }) { p ->
             val on = p == selected
             ItemRow(tr(p.title), detail = tr(p.detail), color = if (on) Show.blocks[p.ordinal % Show.blocks.size] else Show.panel,
-                leading = { Box(Modifier.size(44.dp).clip(Forms.cookie).background(if (on) Show.ink else Show.blocks[p.ordinal % Show.blocks.size]), contentAlignment = Alignment.Center) { Icon(p.icon, null, Modifier.size(24.dp), tint = if (on) Show.cream else Show.ink) } },
+                leading = { Box(Modifier.size(44.dp).background(if (on) Show.ink else Show.blocks[p.ordinal % Show.blocks.size], Forms.cookie), contentAlignment = Alignment.Center) { Icon(p.icon, null, Modifier.size(24.dp), tint = if (on) Show.cream else Show.ink) } },
                 onClick = { open(p) })
         }
         if (openPanel != null) item {

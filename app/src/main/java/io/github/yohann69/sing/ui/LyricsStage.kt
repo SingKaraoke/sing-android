@@ -141,7 +141,7 @@ private class Reel(val l: Lyrics, val measurer: TextMeasurer, val density: Densi
         fun measure(k: Float) = measurer.measure(AnnotatedString(full), LyricStyle.copy(fontSize = size * k, lineHeight = size * k * 1.16f, textAlign = align), constraints = limit)
         // A line slightly too long is set smaller rather than split in two.
         var text = measure(1f)
-        if (text.lineCount > 1) for (k in listOf(0.9f, 0.8f, 0.72f)) { val m = measure(k); if (m.lineCount == 1) { text = m; break } }
+        if (text.lineCount > 1) for (k in listOf(0.9f, 0.8f, 0.72f)) { val m = measure(k); if (m.lineCount == 1 || k == 0.72f) { text = if (m.lineCount == 1) m else measure(0.86f); break } }
         val extra = listOf(line.romanization to FontStyle.Normal, line.translation to FontStyle.Italic).mapNotNull { (s, st) ->
             s?.let { measurer.measure(AnnotatedString(it), LyricStyle.copy(fontSize = size * 0.5f, lineHeight = size * 0.62f, textAlign = align, fontStyle = st, color = if (st == FontStyle.Italic) Show.butter else Show.muted), constraints = limit) }
         }
@@ -247,11 +247,11 @@ private class Reel(val l: Lyrics, val measurer: TextMeasurer, val density: Densi
                 if (pos <= w.start) continue
                 val p = ((pos - w.start) / max(0.01, w.end - w.start)).coerceIn(0.0, 1.0).toFloat()
                 for (b in w.rects) {
-                    if (p >= 1f) clipRect(b.left - 1f, b.top, b.right + 1f, b.bottom) { drawText(r.text, r.color) }
+                    if (p >= 1f) clipRect(b.left - px * 0.08f, b.top, b.right + 1f, b.bottom) { drawText(r.text, r.color) }
                     else {
                         val soft = px * 0.3f
                         val x = b.left - soft + (b.width + soft) * p
-                        clipRect(b.left - 1f, b.top, min(b.right + 1f, x + soft), b.bottom) {
+                        clipRect(b.left - px * 0.08f, b.top, min(b.right + 1f, x + soft), b.bottom) {
                             drawText(r.text, Brush.horizontalGradient(0f to r.color, 1f to r.color.copy(alpha = 0f), startX = x, endX = x + soft))
                         }
                     }

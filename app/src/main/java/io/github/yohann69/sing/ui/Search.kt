@@ -274,7 +274,7 @@ private fun HumPill(vm: PadViewModel, onResult: (List<SongSummary>) -> Unit) {
 @Composable
 private fun ShelfHeader(title: String, color: Color, onAll: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(26.dp).clip(Forms.cookie).background(color))
+        Box(Modifier.size(26.dp).background(color, Forms.cookie))
         Text(title, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         onAll?.let { SoftButton(tr("See all"), height = 44.dp, onClick = it) }
     }
@@ -323,7 +323,7 @@ fun SongCard(vm: PadViewModel, s: SongSummary, detail: String, queued: Boolean, 
             }
             val turn = animateFloatAsState(if (queued) 1f else 0f, androidx.compose.animation.core.spring(0.5f, 300f), label = "add")
             Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(60.dp).press(depth = 0.8f) { if (me == null) vm.showToast("Pick who you are first") else vm.enqueue(s, listOf(me!!), false) }
-                .graphicsLayer { rotationZ = turn.value * 180f }.clip(Forms.cookie).background(if (queued) Show.mint else Show.butter), contentAlignment = Alignment.Center) {
+                .graphicsLayer { rotationZ = turn.value * 180f }.background(if (queued) Show.mint else Show.butter, Forms.cookie), contentAlignment = Alignment.Center) {
                 Icon(if (queued) Icons.Rounded.Check else Icons.Rounded.Add, tr("Add to queue"), Modifier.size(32.dp).graphicsLayer { rotationZ = -turn.value * 180f }, tint = Show.ink)
             }
         }

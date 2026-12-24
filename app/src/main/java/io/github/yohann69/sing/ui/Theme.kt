@@ -111,7 +111,7 @@ fun SingTheme(room: Room = Room.Stage, content: @Composable () -> Unit) {
 }
 
 /** A landscape tablet, or a phone. */
-val isWide: Boolean @Composable @ReadOnlyComposable get() = LocalConfiguration.current.screenWidthDp >= 840
+val isWide: Boolean @Composable @ReadOnlyComposable get() = LocalConfiguration.current.let { it.screenWidthDp >= 840 && it.screenHeightDp >= 560 }
 
 fun hexColor(hex: String?): Color {
     val s = hex?.removePrefix("#") ?: return Show.tangerine

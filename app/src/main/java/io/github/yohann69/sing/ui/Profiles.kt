@@ -170,6 +170,13 @@ fun TeleprompterDialog(vm: PadViewModel, dismiss: () -> Unit) {
     val names = vm.watch { it.settings.tv.showSingerNames }
     val k by vm.lyricScale.collectAsState()
     val size = ((if (isWide) 84f else 44f) * k).sp
+    // A phone stays upright, except to read the lyrics in big.
+    val activity = androidx.activity.compose.LocalActivity.current
+    val phone = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < 600
+    DisposableEffect(activity) {
+        if (phone) activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        onDispose { if (phone && activity?.isChangingConfigurations == false) activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+    }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         HideSystemBars()
         Box(Modifier.fillMaxSize().background(Show.night).pinchLyrics(vm)) {

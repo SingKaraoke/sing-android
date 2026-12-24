@@ -97,7 +97,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
                     if (announce) showToast("This phone is now a mic. Keep it away from the speakers.")
                 }
             }
-            .onFailure { showToast(it.message ?: "Could not start the mic") }
+            .onFailure { showToast(reason(it, "Could not start the mic")) }
     }
 
     /** Tells the Mac again who sings into this phone when the singer or the duet part changes. */
@@ -254,7 +254,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         val s = _pinFor.value ?: return@launch
         runCatching { client?.unlockSinger(s.id, pin) }
             .onSuccess { _pinFor.value = null; chooseSinger(s.id) }
-            .onFailure { showToast(it.message ?: "Wrong PIN") }
+            .onFailure { showToast(reason(it, "Wrong PIN")) }
     }
 
     var client: SingClient? = null
@@ -290,6 +290,8 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     fun setLyricScale(v: Float) { _lyricScale.value = v.coerceIn(0.6f, 2.5f); prefs.edit().putFloat("lyricScale", _lyricScale.value).apply() }
 
     fun showToast(t: String) { _toast.value = tr(t) }
+    /** The Mac's own words when it answered; never a raw technical message. */
+    private fun reason(e: Throwable, otherwise: String) = (e as? io.github.yohann69.sing.net.ApiException)?.message ?: otherwise
     fun clearToast() { _toast.value = null }
 
     fun pair(endpoint: Endpoint, code: String, onDone: (String?) -> Unit) = viewModelScope.launch {
@@ -298,7 +300,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
                 val s = Saved(endpoint.copy(name = r.server.name), r.token, r.role, r.padID)
                 persist(s); _saved.value = s; role = s.role; connect(); onDone(null)
             }
-            .onFailure { onDone(it.message ?: "Could not reach the Mac") }
+            .onFailure { onDone(reason(it, "Could not reach the Mac")) }
     }
 
     fun joinLink(link: String) {
@@ -339,13 +341,13 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     fun loadOwner() = viewModelScope.launch {
         runCatching { client?.ownerOverview() }
             .onSuccess { _owner.value = it; _ownerLocked.value = false }
-            .onFailure { e -> if ((e as? io.github.yohann69.sing.net.ApiException)?.code == "owner") _ownerLocked.value = true else showToast(e.message ?: "Could not load") }
+            .onFailure { e -> if ((e as? io.github.yohann69.sing.net.ApiException)?.code == "owner") _ownerLocked.value = true else showToast(reason(e, "Could not load")) }
     }
 
     fun unlockOwner(pin: String) = viewModelScope.launch {
         runCatching { client?.unlockOwner(pin) }
             .onSuccess { s -> client?.ownerToken = s?.ownerToken; loadOwner() }
-            .onFailure { showToast(it.message ?: "Wrong PIN") }
+            .onFailure { showToast(reason(it, "Wrong PIN")) }
     }
 
     fun clearCache(r: ClearCacheRequest) = viewModelScope.launch {
@@ -429,7 +431,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { st -> st.copy(singers = if (st.singers.any { it.id == s.id }) st.singers.map { if (it.id == s.id) s.copy(prefs = it.prefs) else it } else st.singers + s) }
             if (existing == null) chooseSinger(s.id)
             onDone(null)
-        }.onFailure { onDone(it.message ?: "Could not save") }
+        }.onFailure { onDone(reason(it, "Could not save")) }
     }
 
     fun createSinger(name: String, emoji: String? = null, colorHex: String? = null, onDone: (String?) -> Unit) = viewModelScope.launch {
@@ -446,12 +448,12 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissRequest(id: String) { send(ClientMessage.dismissRequest(id)) }
 
     fun replay(recording: Long) = viewModelScope.launch {
-        runCatching { client?.replayRecording(recording) }.onSuccess { showToast("Playing it on the TV") }.onFailure { showToast(it.message ?: "Could not replay") }
+        runCatching { client?.replayRecording(recording) }.onSuccess { showToast("Playing it on the TV") }.onFailure { showToast(reason(it, "Could not replay")) }
     }
 
     fun queueWishOf(singer: Singer) = viewModelScope.launch {
         runCatching { client?.queueNextWish(singer.id) }.onSuccess { r -> showToast(r?.songs?.firstOrNull()?.let { "${it.title} → ${singer.name}" } ?: "${singer.name}: nothing on the list") }
-            .onFailure { showToast(it.message ?: "Could not queue") }
+            .onFailure { showToast(reason(it, "Could not queue")) }
     }
 
     fun request(track: CatalogTrack) {
@@ -494,7 +496,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     fun stopLoop() { send(ClientMessage.setLoop(null, null)) }
 
     fun humSearch(file: java.io.File, onResult: (List<SongSummary>) -> Unit) = viewModelScope.launch {
-        runCatching { client?.humSearch(file.readBytes()) }.onSuccess { onResult(it ?: emptyList()) }.onFailure { showToast(it.message ?: "Could not search") }
+        runCatching { client?.humSearch(file.readBytes()) }.onSuccess { onResult(it ?: emptyList()) }.onFailure { showToast(reason(it, "Could not search")) }
     }
 
     /** How late the mic hears the speakers, used by the Mac to line the voice up with the pitch guide. */

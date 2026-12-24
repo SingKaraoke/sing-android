@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 object QType {
     private fun wide(size: Int, w: Int = 900) = TextStyle(fontFamily = FlexWide, fontWeight = FontWeight(w), fontSize = size.sp, lineHeight = (size * 1.1f).sp, letterSpacing = (-0.012 * size).sp, color = Show.cream)
     val display = wide(82)
-    val headline = wide(50)
+    val headline = wide(44)
     val title = wide(32)
     val subtitle = wide(24, 800)
     val body = TextStyle(fontFamily = Flex, fontWeight = FontWeight.Medium, fontSize = 20.sp, lineHeight = 27.sp, color = Show.muted)

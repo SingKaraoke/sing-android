@@ -122,9 +122,9 @@ private fun WhoCard(vm: PadViewModel, s: Singer, mine: Boolean, sung: Int, next:
         Column(Modifier.width(220.dp).height(196.dp).press { menu = true }.clip(RoundedCornerShape(36.dp)).background(if (mine) c else Show.panel).padding(18.dp)) {
             val ink = if (mine) Show.ink else Show.cream
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(72.dp).clip(Forms.of(s.id)).background(if (mine) Show.cream else c), contentAlignment = Alignment.Center) { Text(s.emoji ?: s.name.take(1), fontSize = 34.sp, fontWeight = FontWeight.Black, color = Show.ink) }
+                Box(Modifier.size(72.dp).background(if (mine) Show.cream else c, Forms.of(s.id)), contentAlignment = Alignment.Center) { Text(s.emoji ?: s.name.take(1), fontSize = 34.sp, fontWeight = FontWeight.Black, color = Show.ink) }
                 Spacer(Modifier.weight(1f))
-                place?.let { Text("$it", style = MaterialTheme.typography.displaySmall, color = if (mine) ink else c) }
+                place?.let { Text("n°$it", style = MaterialTheme.typography.headlineMedium, color = if (mine) ink else c) }
             }
             Spacer(Modifier.weight(1f))
             Text(s.name, color = ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -142,7 +142,7 @@ private fun WhoCard(vm: PadViewModel, s: Singer, mine: Boolean, sung: Int, next:
 @Composable
 private fun AddCard(onClick: () -> Unit) {
     Column(Modifier.width(170.dp).height(196.dp).press(onClick = onClick).clip(RoundedCornerShape(36.dp)).background(Show.raised).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(84.dp).clip(Forms.cookie).background(accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(40.dp), tint = Show.ink) }
+        Box(Modifier.size(84.dp).background(accent, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(40.dp), tint = Show.ink) }
         Text(tr("Add a singer"), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
@@ -154,7 +154,7 @@ private fun HistoryRow(vm: PadViewModel, h: PlayedSong, open: () -> Unit) =
         Faces(h.singers, 40)
         h.score?.let { sc ->
             Spacer(Modifier.width(14.dp))
-            Box(Modifier.size(60.dp).clip(Forms.cookie12).background(Show.score), contentAlignment = Alignment.Center) { Text("$sc", color = Show.ink, style = MaterialTheme.typography.titleMedium) }
+            Box(Modifier.size(60.dp).background(Show.score, Forms.cookie12), contentAlignment = Alignment.Center) { Text("$sc", color = Show.ink, style = MaterialTheme.typography.titleMedium) }
         }
         h.recordingID?.let { id -> if (vm.canControlLive) { Spacer(Modifier.width(12.dp)); RoundButton(Icons.Rounded.Tv, tr("Replay on the TV"), size = 48.dp) { vm.replay(id) } } }
     }

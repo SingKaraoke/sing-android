@@ -34,6 +34,10 @@ class QuizScreensShots {
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Composable private fun Screen(ui: QuizUi, act: QuizAct, step: HomeStep = HomeStep.formats, format: QuizFormat = QuizFormat.match) = SingTheme(Room.Quiz) {
+        androidx.compose.foundation.layout.Box { ShowBackdrop(); QuizStage(ui, act, step, format); QuizShows(ui) }
+    }
+
     private val now get() = System.currentTimeMillis().toDouble()
     private val lea = QuizPlayer("lea", "Léa", null, "#FF8A3D", listOf(1), "pad")
     private val hugo = QuizPlayer("hugo", "Hugo", null, "#9BE564", listOf(2), null)
@@ -59,29 +63,29 @@ class QuizScreensShots {
     private val host = QuizUi(singers = singers, mySinger = 1, myPadID = "pad", stats = stats)
     private val leaUi = host.copy(me = "lea", myPlayers = listOf("lea"), micOn = true)
 
-    @Test fun s01_home() = shot("01-home") { QuizStage(host, QuizAct()) }
-    @Test fun s02_players_match() = shot("02-players-match") { QuizStage(host, QuizAct(), HomeStep.players, QuizFormat.match) }
-    @Test fun s03_players_ensemble() = shot("03-players-ensemble") { QuizStage(host, QuizAct(), HomeStep.players, QuizFormat.ensemble) }
-    @Test fun s04_intro() = shot("04-intro") { QuizStage(leaUi.copy(quiz = match(QuizPhase.intro)), QuizAct()) }
-    @Test fun s05_board() = shot("05-theme-board") { QuizStage(leaUi.copy(quiz = match(QuizPhase.board)), QuizAct()) }
-    @Test fun s06_board_chosen() = shot("06-theme-chosen") { QuizStage(leaUi.copy(quiz = match(QuizPhase.board).copy(chosenThemeID = "t3")), QuizAct()) }
-    @Test fun s07_songs() = shot("07-song-choice") { QuizStage(leaUi.copy(quiz = match(QuizPhase.songChoice).copy(chosenThemeID = "t3")), QuizAct()) }
-    @Test fun s08_song() = shot("08-song-reveal") { QuizStage(leaUi.copy(quiz = match(QuizPhase.songReveal).copy(chosenThemeID = "t3")), QuizAct()) }
-    @Test fun s09_playing() = shot("09-playing") { QuizStage(leaUi.copy(quiz = match(QuizPhase.playing).copy(chosenThemeID = "t3")), QuizAct()) }
-    @Test fun s10_approach() = shot("10-approach") { QuizStage(leaUi.copy(quiz = match(QuizPhase.approach).copy(chosenThemeID = "t3", clock = QuizClock(25_000, now, false))), QuizAct()) }
+    @Test fun s01_home() = shot("01-home") { Screen(host, QuizAct()) }
+    @Test fun s02_players_match() = shot("02-players-match") { Screen(host, QuizAct(), HomeStep.players, QuizFormat.match) }
+    @Test fun s03_players_ensemble() = shot("03-players-ensemble") { Screen(host, QuizAct(), HomeStep.players, QuizFormat.ensemble) }
+    @Test fun s04_intro() = shot("04-intro") { Screen(leaUi.copy(quiz = match(QuizPhase.intro)), QuizAct()) }
+    @Test fun s05_board() = shot("05-theme-board") { Screen(leaUi.copy(quiz = match(QuizPhase.board)), QuizAct()) }
+    @Test fun s06_board_chosen() = shot("06-theme-chosen") { Screen(leaUi.copy(quiz = match(QuizPhase.board).copy(chosenThemeID = "t3")), QuizAct()) }
+    @Test fun s07_songs() = shot("07-song-choice") { Screen(leaUi.copy(quiz = match(QuizPhase.songChoice).copy(chosenThemeID = "t3")), QuizAct()) }
+    @Test fun s08_song() = shot("08-song-reveal") { Screen(leaUi.copy(quiz = match(QuizPhase.songReveal).copy(chosenThemeID = "t3")), QuizAct()) }
+    @Test fun s09_playing() = shot("09-playing") { Screen(leaUi.copy(quiz = match(QuizPhase.playing).copy(chosenThemeID = "t3")), QuizAct()) }
+    @Test fun s10_approach() = shot("10-approach") { Screen(leaUi.copy(quiz = match(QuizPhase.approach).copy(chosenThemeID = "t3", clock = QuizClock(25_000, now, false))), QuizAct()) }
     @Test fun s11_answer() = shot("11-answer") {
-        QuizStage(leaUi.copy(quiz = match(QuizPhase.answering).copy(chosenThemeID = "t3", listening = mapOf("lea" to true), lines = lines.take(4)),
+        Screen(leaUi.copy(quiz = match(QuizPhase.answering).copy(chosenThemeID = "t3", listening = mapOf("lea" to true), lines = lines.take(4)),
             transcripts = mapOf("lea" to QuizTranscript("lea", listOf("garde", "la", "lumière")))), QuizAct(micLevel = { 0.6f }))
     }
     @Test fun s12_answer_locked() = shot("12-answer-locked") {
-        QuizStage(leaUi.copy(quiz = match(QuizPhase.locked).copy(chosenThemeID = "t3", lines = lines.take(4), guesses = mapOf("lea" to QuizGuess(listOf("garde", "la", "lumière", "du", "phare"), true)))), QuizAct())
+        Screen(leaUi.copy(quiz = match(QuizPhase.locked).copy(chosenThemeID = "t3", lines = lines.take(4), guesses = mapOf("lea" to QuizGuess(listOf("garde", "la", "lumière", "du", "phare"), true)))), QuizAct())
     }
     @Test fun s13_reveal() = shot("13-reveal", 3500) {
-        QuizStage(leaUi.copy(quiz = match(QuizPhase.reveal).copy(chosenThemeID = "t3", lines = lines.take(4), guesses = mapOf("lea" to QuizGuess(listOf("garde", "la", "lumiere", "des", "phares"), true)),
+        Screen(leaUi.copy(quiz = match(QuizPhase.reveal).copy(chosenThemeID = "t3", lines = lines.take(4), guesses = mapOf("lea" to QuizGuess(listOf("garde", "la", "lumiere", "des", "phares"), true)),
             verdicts = mapOf("lea" to listOf(true, true, true, false, false)), expectedWords = listOf("garde", "la", "lumière", "du", "phare"), revealedCount = 5)), QuizAct())
     }
     @Test fun s14_watch() = shot("14-spectator-answer") {
-        QuizStage(host.copy(quiz = match(QuizPhase.answering).copy(chosenThemeID = "t3", lines = lines.take(4), guesses = mapOf("lea" to QuizGuess(listOf("garde", "la"), false)))), QuizAct())
+        Screen(host.copy(quiz = match(QuizPhase.answering).copy(chosenThemeID = "t3", lines = lines.take(4), guesses = mapOf("lea" to QuizGuess(listOf("garde", "la"), false)))), QuizAct())
     }
     @Test fun s15_ensemble() = shot("15-ensemble-reveal") {
         val q = QuizState("g2", QuizPhase.reveal, now - 2000, QuizFormat.ensemble, players = listOf(lea, hugo, ines, malik), scores = mapOf("lea" to 40, "hugo" to 20, "ines" to 60, "malik" to 10),
@@ -90,41 +94,41 @@ class QuizScreensShots {
                 "ines" to QuizGuess(listOf("garde", "la", "lumière", "du", "phare"), true), "malik" to QuizGuess(listOf("prends", "la", "lumière"), true)),
             verdicts = mapOf("lea" to List(5) { true }, "hugo" to listOf(true, false, true, false, true), "ines" to List(5) { true }, "malik" to listOf(false, true, true, false, false)),
             expectedWords = listOf("garde", "la", "lumière", "du", "phare"), revealedCount = 4, roundPoints = mapOf("lea" to 30, "ines" to 30))
-        QuizStage(host.copy(quiz = q), QuizAct())
+        Screen(host.copy(quiz = q), QuizAct())
     }
     @Test fun s16_booth() = shot("16-isolation") {
         val q = match(QuizPhase.playing).copy(stage = QuizMatchStage.common, isolatedIDs = listOf("hugo"), players = listOf(hugo.copy(padID = "pad"), lea.copy(padID = "other")))
-        QuizStage(host.copy(quiz = q, myPlayers = listOf("hugo")), QuizAct())
+        Screen(host.copy(quiz = q, myPlayers = listOf("hugo")), QuizAct())
     }
     @Test fun s17_finale() = shot("17-finale-offer") {
         val q = match(QuizPhase.finaleOffer).copy(stage = QuizMatchStage.finale, finaleValues = listOf(1000, 2000, 5000, 10000, 20000), finaleStep = 2, finaleSecured = 2000,
             jokersLeft = mapOf("lea" to QuizJokerCounts(0, 1, 0)))
-        QuizStage(leaUi.copy(quiz = q), QuizAct())
+        Screen(leaUi.copy(quiz = q), QuizAct())
     }
     @Test fun s18_finale_playing() = shot("18-finale-playing") {
         val q = match(QuizPhase.playing).copy(stage = QuizMatchStage.finale, finaleValues = listOf(1000, 2000, 5000, 10000, 20000), finaleStep = 2, finaleSecured = 2000)
-        QuizStage(leaUi.copy(quiz = q), QuizAct())
+        Screen(leaUi.copy(quiz = q), QuizAct())
     }
     @Test fun s19_parcours() = shot("19-parcours-board") {
         val q = QuizState("g3", QuizPhase.board, now - 2000, QuizFormat.parcours, players = listOf(lea), scores = mapOf("lea" to 30), currentPlayerIDs = listOf("lea"),
             levels = listOf(10, 20, 30, 40, 50), levelIndex = 2, themes = themes.take(2).map { it.copy(points = null) },
             ladder = listOf(QuizLevelResult(10, "Années 80", true), QuizLevelResult(20, "Ça danse", true), QuizLevelResult(30), QuizLevelResult(40), QuizLevelResult(50)),
             jokersLeft = mapOf("lea" to QuizJokerCounts()))
-        QuizStage(leaUi.copy(quiz = q), QuizAct())
+        Screen(leaUi.copy(quiz = q), QuizAct())
     }
     @Test fun s20_duel() = shot("20-duel-next") {
         val q = QuizState("g4", QuizPhase.duelNext, now - 2000, QuizFormat.duel, players = listOf(lea, hugo), scores = mapOf("lea" to 3, "hugo" to 2), currentPlayerIDs = listOf("hugo"), duelWords = 5, song = song)
-        QuizStage(host.copy(quiz = q), QuizAct())
+        Screen(host.copy(quiz = q), QuizAct())
     }
     @Test fun s21_outcome() = shot("21-outcome-win", 2200) {
-        QuizStage(leaUi.copy(quiz = match(QuizPhase.outcome, 2200.0).copy(chosenThemeID = "t3", guesses = mapOf("lea" to QuizGuess(listOf("garde", "la", "lumière", "du", "phare"), true)),
+        Screen(leaUi.copy(quiz = match(QuizPhase.outcome, 2200.0).copy(chosenThemeID = "t3", guesses = mapOf("lea" to QuizGuess(listOf("garde", "la", "lumière", "du", "phare"), true)),
             verdicts = mapOf("lea" to List(5) { true }), expectedWords = listOf("garde", "la", "lumière", "du", "phare"), revealedCount = 5, roundPoints = mapOf("lea" to 30))), QuizAct())
     }
     @Test fun s22_gameover() = shot("22-game-over-show", 3500) {
-        QuizStage(leaUi.copy(quiz = match(QuizPhase.gameOver, 3500.0).copy(scores = mapOf("hugo" to 30, "lea" to 80), winnerIDs = listOf("lea"), title = "Nouvelle tenante du titre")), QuizAct())
+        Screen(leaUi.copy(quiz = match(QuizPhase.gameOver, 3500.0).copy(scores = mapOf("hugo" to 30, "lea" to 80), winnerIDs = listOf("lea"), title = "Nouvelle tenante du titre")), QuizAct())
     }
     @Test fun s23_results() = shot("23-results", 3500) {
         val q = QuizState("g2", QuizPhase.gameOver, now - 20000, QuizFormat.ensemble, players = listOf(lea, hugo, ines, malik), scores = mapOf("lea" to 140, "hugo" to 90, "ines" to 170, "malik" to 40), winnerIDs = listOf("ines"))
-        QuizStage(host.copy(quiz = q), QuizAct(), endShown = true)
+        Screen(host.copy(quiz = q), QuizAct())
     }
 }

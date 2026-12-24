@@ -43,7 +43,7 @@ fun PadViewModel.songSeconds(): Double = state.value.nowPlaying.estimatedPositio
 /** Home: the song being sung, big lyrics, the transport dock, and one-tap shortcuts into the live panel. */
 @Composable
 fun StageScreen(vm: PadViewModel, wide: Boolean, visible: () -> Boolean, search: () -> Unit, openPanel: (LiveTab) -> Unit) {
-    var prompter by remember { mutableStateOf(false) }
+    var prompter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (prompter) TeleprompterDialog(vm) { prompter = false }
     val on by remember { derivedStateOf(visible) }
     var dragged by remember { mutableFloatStateOf(0f) }
@@ -68,9 +68,9 @@ fun StageScreen(vm: PadViewModel, wide: Boolean, visible: () -> Boolean, search:
 /** Nobody sings: the set in full colour, and one thing to do. */
 @Composable
 private fun IdleStage(modifier: Modifier, search: () -> Unit) {
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(40.dp)).background(Show.night).drawBehind { arches(true, Offset(size.width * 0.92f, size.height * 1.02f), 0.98f) }) {
-        Column(Modifier.align(Alignment.CenterStart).padding(36.dp).fillMaxWidth(0.62f), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            Text(tr("Whose turn is it?"), style = MaterialTheme.typography.displayMedium)
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(40.dp)).background(Show.night).drawBehind { arches(true, Offset(size.width, size.height), if (size.width > size.height) 0.72f else 0.5f) }) {
+        Column(Modifier.align(Alignment.TopStart).padding(if (isWide) 28.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text(tr("Whose turn is it?"), style = if (isWide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall)
             Text(tr("Pick a song and the stage is yours."), style = MaterialTheme.typography.bodyLarge, color = Show.muted)
             BigButton(tr("Find a song"), Icons.Rounded.Search, height = 72.dp, color = Show.butter, onClick = search)
         }
@@ -84,7 +84,7 @@ private fun UpNext(vm: PadViewModel, search: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Up next"), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                if (count > 0) Box(Modifier.size(44.dp).clip(Forms.cookie).background(Show.butter), contentAlignment = Alignment.Center) { Text("$count", color = Show.ink, fontFamily = FlexWide, fontWeight = FontWeight.Black, fontSize = 17.sp) }
+                if (count > 0) Box(Modifier.size(44.dp).background(Show.butter, Forms.cookie), contentAlignment = Alignment.Center) { Text("$count", color = Show.ink, fontFamily = FlexWide, fontWeight = FontWeight.Black, fontSize = 17.sp) }
             }
             if (count == 0) Text(tr("Nobody is queued. Be the first!"), color = Show.muted)
             QueueList(vm, compact = true, Modifier.weight(1f))
@@ -188,7 +188,7 @@ private fun MyResult(r: PerformanceResult, mine: SingerScore) {
     val tint = mine.colorHex?.let { hexColor(it) } ?: Show.score
     Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(220.dp).clip(Forms.cookie12).background(tint), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(220.dp).background(tint, Forms.cookie12), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${mine.total}", color = Show.ink, style = MaterialTheme.typography.displayLarge)
                     Text("${tr("Grade")} ${mine.grade}", color = Show.ink, style = MaterialTheme.typography.titleMedium)
@@ -299,7 +299,7 @@ fun MiniPlayer(vm: PadViewModel, onOpen: () -> Unit) {
     val np = vm.watchPlaying()
     val e = np.entry ?: return
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp).press(depth = 0.98f, onClick = onOpen).clip(RoundedCornerShape(32.dp)).background(Show.tangerine).padding(10.dp),
+        Modifier.fillMaxWidth().padding(start = if (isWide) 28.dp else 16.dp, end = if (isWide) 28.dp else 16.dp, bottom = 16.dp).press(depth = 0.98f, onClick = onOpen).clip(RoundedCornerShape(32.dp)).background(Show.tangerine).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(vm, e.song, 56, 22)

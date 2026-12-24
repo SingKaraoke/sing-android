@@ -132,7 +132,7 @@ private fun NavButton(item: NavItem, on: Boolean, size: Dp = 68.dp, onClick: () 
     val ink by animateColorAsState(if (on) Show.ink else Show.muted, label = "ink")
     Column(Modifier.width(size + 12.dp).press(depth = 0.9f, onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(size * 0.88f), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = k.value; scaleY = k.value; rotationZ = (1 - k.value) * -90f }.clip(Forms.cookie).background(item.color))
+            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = k.value; scaleY = k.value; rotationZ = (1 - k.value) * -90f }.background(item.color, Forms.cookie))
             Icon(item.icon, null, Modifier.size(size * 0.42f), tint = ink)
         }
         Text(item.label, color = if (on) Show.cream else Show.muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1)
@@ -142,7 +142,7 @@ private fun NavButton(item: NavItem, on: Boolean, size: Dp = 68.dp, onClick: () 
 @Composable
 private fun MeButton(singer: Singer?, onClick: () -> Unit) {
     Column(Modifier.press(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (singer != null) Face(singer, 68) else Box(Modifier.size(68.dp).clip(Forms.cookie).background(Show.raised), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(30.dp)) }
+        if (singer != null) Face(singer, 68) else Box(Modifier.size(68.dp).background(Show.raised, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(30.dp)) }
         Text(singer?.name ?: tr("Who's singing?"), Modifier.width(92.dp).padding(top = 4.dp), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
@@ -154,7 +154,7 @@ fun AskDialog(title: String, text: String?, yes: String, icon: ImageVector, colo
         HideSystemBars()
         Block(Modifier.widthIn(max = 560.dp), corner = 40.dp, padding = 28.dp) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.size(84.dp).clip(Forms.cookie).background(color), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(42.dp), tint = Show.ink) }
+                Box(Modifier.size(84.dp).background(color, Forms.cookie), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(42.dp), tint = Show.ink) }
                 Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 text?.let { Text(it, color = Show.muted, textAlign = TextAlign.Center) }
                 content?.invoke(this)

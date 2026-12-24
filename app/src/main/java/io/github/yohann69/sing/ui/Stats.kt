@@ -28,6 +28,7 @@ import io.github.yohann69.sing.PadViewModel
 import io.github.yohann69.sing.protocol.PartyRecap
 import io.github.yohann69.sing.protocol.RankedName
 import io.github.yohann69.sing.protocol.RankedSong
+import io.github.yohann69.sing.protocol.Singer
 import io.github.yohann69.sing.protocol.StatsResponse
 import io.github.yohann69.sing.tr
 import io.github.yohann69.sing.watch
@@ -57,6 +58,7 @@ fun StatsScreen(vm: PadViewModel, close: () -> Unit) {
     var period by remember { mutableStateOf("tonight") }
     var data by remember { mutableStateOf<StatsResponse?>(null) }
     var recap by remember { mutableStateOf<PartyRecap?>(null) }
+    val people = vm.watch { it.singers }
     val board = vm.watch { it.leaderboard }
     val liveRecap = vm.watch { it.recap }
     LaunchedEffect(period) { data = runCatching { vm.client?.stats(period) }.getOrNull() }
@@ -75,11 +77,11 @@ fun StatsScreen(vm: PadViewModel, close: () -> Unit) {
                     heroes.chunked(if (isWide) 4 else 2).forEachIndexed { r, line -> Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { line.forEachIndexed { i, (icon, v, l) -> val n = r * 2 + i; Hero(icon, v, l, barColors[n], period, n * 90) } } }
                 }
             }
-            if (period == "tonight") board?.takeIf { it.isNotEmpty() }?.let { b -> full { Podium(b, period) } }
+            if (period == "tonight") board?.takeIf { it.isNotEmpty() }?.let { b -> full { Podium(b, period, people) } }
             if (period == "tonight") (liveRecap ?: recap)?.let { r -> full { RecapCard(r) } }
             if (d == null) full { Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { if (vm.connected.collectAsState().value) Loading(color = Show.butter) else Text(tr("Reconnecting…"), color = Show.muted) } }
             else {
-                item { SingerCards(d.topSingers, period) }
+                item { SingerCards(d.topSingers, period, people) }
                 item { SongBars(vm, d.topSongs, period) }
                 item { NameBars(tr("Top artists"), Icons.Rounded.Mic, d.topArtists, period) }
                 if (d.decades.isNotEmpty()) item { Decades(d.decades, period) }
@@ -116,12 +118,17 @@ private fun Card(title: String, icon: ImageVector, content: @Composable ColumnSc
     }
 }
 
+/** Stats only know names: find the person back, so they keep their face. */
+@Composable
+private fun Who(name: String, color: Color, size: Int, people: List<Singer>) =
+    people.firstOrNull { it.name == name }?.let { Face(it, size) } ?: Face(name, null, color, size.dp)
+
 @Composable
 private fun Empty() = Text(tr("Nothing yet"), color = Show.muted)
 
 /** Tonight's best scores as a podium that rises. */
 @Composable
-private fun Podium(board: List<RankedName>, key: Any) {
+private fun Podium(board: List<RankedName>, key: Any, people: List<Singer>) {
     val g = grow(key to board)
     Card(tr("Tonight's top scores"), Icons.Rounded.EmojiEvents) {
         val order = listOfNotNull(board.getOrNull(1)?.let { it to 2 }, board.getOrNull(0)?.let { it to 1 }, board.getOrNull(2)?.let { it to 3 })
@@ -129,7 +136,7 @@ private fun Podium(board: List<RankedName>, key: Any) {
             order.forEach { (r, place) ->
                 val c = r.colorHex?.let { hexColor(it) } ?: barColors[place - 1]
                 Column(Modifier.widthIn(max = 190.dp).weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Face(r.name, null, c, if (place == 1) 88.dp else 68.dp)
+                    Who(r.name, c, if (place == 1) 88 else 68, people)
                     Text(r.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Count(r.count, g, MaterialTheme.typography.headlineMedium, Show.score)
                     val h = when (place) { 1 -> 130.dp; 2 -> 92.dp; else -> 64.dp }
@@ -144,7 +151,7 @@ private fun Podium(board: List<RankedName>, key: Any) {
 }
 
 @Composable
-private fun SingerCards(singers: List<RankedName>, key: Any) {
+private fun SingerCards(singers: List<RankedName>, key: Any, people: List<Singer>) {
     Card(tr("Top singers"), Icons.Rounded.Person) {
         if (singers.isEmpty()) Empty()
         val max = singers.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
@@ -152,7 +159,7 @@ private fun SingerCards(singers: List<RankedName>, key: Any) {
             val g = grow(key to s, i * 90)
             val c = s.colorHex?.let { hexColor(it) } ?: barColors[i % barColors.size]
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Face(s.name, null, c, 48.dp)
+                Who(s.name, c, 48, people)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Row { Text(s.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1); Count(s.count, g, MaterialTheme.typography.titleMedium) }
                     FlatBar({ s.count.toFloat() / max * g.value }, color = c)

@@ -197,7 +197,7 @@ private val QuizFormat.form get() = when (this) {
 
 @Composable
 private fun FormatIcon(f: QuizFormat, size: Dp, modifier: Modifier = Modifier, on: Boolean = false) =
-    Box(modifier.size(size).clip(f.form).background(if (on) Show.ink else f.color), contentAlignment = Alignment.Center) { Icon(f.icon, null, Modifier.size(size * 0.5f), tint = if (on) f.color else Show.ink) }
+    Box(modifier.size(size).background(if (on) Show.ink else f.color, f.form), contentAlignment = Alignment.Center) { Icon(f.icon, null, Modifier.size(size * 0.5f), tint = if (on) f.color else Show.ink) }
 
 @Composable
 private fun FormatsScreen(ui: QuizUi, act: QuizAct, wide: Boolean, shared: SharedTransitionScope, anim: AnimatedVisibilityScope, pick: (QuizFormat) -> Unit) = with(shared) {
@@ -230,7 +230,7 @@ private fun FormatsScreen(ui: QuizUi, act: QuizAct, wide: Boolean, shared: Share
     if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Box(Modifier.weight(5f).fillMaxHeight().clip(RoundedCornerShape(48.dp)).background(Show.deep).drawBehind { arches(true, Offset(size.width * 0.5f, size.height * 1.08f), 0.62f) }.padding(32.dp)) {
             Column {
-                Text("La Suite !", style = QType.display, maxLines = 1, softWrap = false)
+                Text("La Suite !", style = QType.display.copy(fontSize = 62.sp, lineHeight = 70.sp), maxLines = 1, softWrap = false)
                 Text("Chantez la suite des paroles.\nUn mot de travers, et c'est perdu.", style = QType.body.copy(fontSize = 23.sp, lineHeight = 31.sp, color = Show.cream))
             }
             Column(Modifier.align(Alignment.BottomCenter), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -253,7 +253,7 @@ private fun FormatsScreen(ui: QuizUi, act: QuizAct, wide: Boolean, shared: Share
 }
 
 @Composable
-private fun BigStat(value: String, label: String, modifier: Modifier = Modifier) = Glass(modifier, Show.night, 16.dp, 28.dp) {
+private fun BigStat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Show.night) = Glass(modifier, color, 16.dp, 28.dp) {
     Column {
         Text(value, style = QType.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(label, style = QType.body.copy(fontSize = 18.sp), maxLines = 1)
@@ -403,8 +403,8 @@ private fun PlayerToken(s: Singer, role: String?, holder: Boolean, toggle: () ->
     val c = hexColor(s.colorHex)
     Column(Modifier.width(172.dp).press(onClick = toggle).clip(RoundedCornerShape(36.dp)).background(if (on) c else Show.panel).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            Box(Modifier.size(104.dp).clip(Forms.of(s.id)).background(if (on) Show.cream else c), contentAlignment = Alignment.Center) { Text(s.emoji ?: s.name.take(1).uppercase(), fontSize = 46.sp, fontFamily = FlexWide, fontWeight = FontWeight.Black, color = Show.ink) }
-            if (holder) Box(Modifier.align(Alignment.TopEnd).offset(10.dp, (-8).dp).size(44.dp).clip(Forms.cookie).background(Show.butter), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, "Tenant du titre", Modifier.size(24.dp), tint = Show.ink) }
+            Box(Modifier.size(104.dp).background(if (on) Show.cream else c, Forms.of(s.id)), contentAlignment = Alignment.Center) { Text(s.emoji ?: s.name.take(1).uppercase(), fontSize = 46.sp, fontFamily = FlexWide, fontWeight = FontWeight.Black, color = Show.ink) }
+            if (holder) Box(Modifier.align(Alignment.TopEnd).offset(10.dp, (-8).dp).size(44.dp).background(Show.butter, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, "Tenant du titre", Modifier.size(24.dp), tint = Show.ink) }
         }
         Spacer(Modifier.height(12.dp))
         Text(s.name, style = QType.subtitle.copy(color = if (on) Show.ink else Show.cream), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp))
@@ -415,7 +415,7 @@ private fun PlayerToken(s: Singer, role: String?, holder: Boolean, toggle: () ->
 @Composable
 private fun AddToken(onClick: () -> Unit) =
     Column(Modifier.width(172.dp).press(onClick = onClick).clip(RoundedCornerShape(36.dp)).background(Show.raised).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(104.dp).clip(Forms.cookie).background(accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(46.dp), tint = Show.ink) }
+        Box(Modifier.size(104.dp).background(accent, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(46.dp), tint = Show.ink) }
         Spacer(Modifier.height(12.dp))
         Text("Ajouter", style = QType.subtitle)
         Text(" ", style = QType.body.copy(fontSize = 18.sp))
@@ -464,7 +464,7 @@ private fun Header(eyebrow: String, title: String, hint: String? = null, color: 
     Column {
         Eyebrow(eyebrow)
         Spacer(Modifier.height(6.dp))
-        Text(title, style = (if (big) QType.headline else QType.title).copy(color = color), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, style = (if (big && isWide) QType.headline else QType.title.copy(fontSize = 28.sp, lineHeight = 32.sp)).copy(color = color), maxLines = 2, overflow = TextOverflow.Ellipsis)
         hint?.let { Spacer(Modifier.height(8.dp)); Text(it, style = QType.body, maxLines = 2) }
     }
 }
@@ -533,7 +533,17 @@ private fun ThemeBoard(ui: QuizUi, act: QuizAct, q: QuizState) {
             if (mine) "${p?.name ?: "À vous"}, choisissez" else "${p?.name.orEmpty()} choisit…",
             if (q.isMatch) "Plus il y a de points, plus il manque de mots. Tout juste ou rien." else null)
         Spacer(Modifier.height(28.dp))
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (!isWide) Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            q.themes.forEachIndexed { i, t ->
+                val out = q.chosenThemeID != null && q.chosenThemeID != t.id
+                val ink = if (out) Show.muted else Show.ink
+                Row(Modifier.fillMaxWidth().weight(1f).press(mine && q.chosenThemeID == null) { act.send(ClientMessage.quizChooseTheme(t.id)) }.clip(RoundedCornerShape(32.dp)).background(if (out) Show.panel else hues[i % hues.size]).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(themeIcon(t.symbol), null, Modifier.size(32.dp), tint = ink)
+                    Text(t.name, Modifier.weight(1f).padding(horizontal = 16.dp), style = QType.subtitle.copy(fontSize = 20.sp, color = ink), maxLines = 2)
+                    (t.points ?: q.currentLevel.takeIf { !q.practice })?.let { Text("$it", style = QType.headline.copy(fontSize = 36.sp, color = ink)) }
+                }
+            }
+        } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             q.themes.forEachIndexed { i, t ->
                 val chosen = q.chosenThemeID == t.id
                 val appear = remember(t.id) { Animatable(0f) }
@@ -553,13 +563,13 @@ private fun ThemeBoard(ui: QuizUi, act: QuizAct, q: QuizState) {
                         Text("$pts", style = QType.display.copy(fontSize = if (q.themes.size > 3) 64.sp else 110.sp, lineHeight = if (q.themes.size > 3) 68.sp else 116.sp, color = ink))
                         Text("points", style = QType.body.copy(color = ink, fontWeight = FontWeight.Bold))
                     } else Spacer(Modifier.height(8.dp))
-                    Box(Modifier.size(104.dp).clip(Forms.cookie).background(if (out) Show.raised else Show.ink), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(104.dp).background(if (out) Show.raised else Show.ink, Forms.cookie), contentAlignment = Alignment.Center) {
                         Icon(themeIcon(t.symbol), null, Modifier.size(52.dp), tint = if (out) Show.muted else hue)
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { val tileW = maxWidth; Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         val longest = t.name.split(" ").maxOf { it.length }.coerceAtLeast(4)
-                        val fit = (tileW.value / (longest * 0.74f)).coerceIn(16f, if (q.themes.size > 3) 26f else 38f)
-                        Text(t.name, style = QType.subtitle.copy(fontSize = fit.sp, lineHeight = (fit * 1.15f).sp, color = ink),
+                        val fit = (tileW.value / (longest * 0.6f)).coerceIn(17f, if (q.themes.size > 3) 27f else 40f)
+                        Text(t.name, style = QType.subtitle.copy(fontFamily = Flex, fontSize = fit.sp, lineHeight = (fit * 1.15f).sp, color = ink),
                             textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val words = t.points?.let { matchThemeWords[it] }
                         Spacer(Modifier.height(10.dp))
@@ -607,7 +617,7 @@ private fun SongChoice(ui: QuizUi, act: QuizAct, q: QuizState) {
                             Text(song.title, style = QType.title.copy(color = Show.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(listOfNotNull(song.artist, song.year?.toString()).joinToString(" · "), style = QType.body.copy(color = Show.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (mine) Box(Modifier.size(80.dp).clip(Forms.cookie).background(Show.ink), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Mic, null, Modifier.size(40.dp), tint = hues[i % hues.size]) }
+                        if (mine) Box(Modifier.size(80.dp).background(Show.ink, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Mic, null, Modifier.size(40.dp), tint = hues[i % hues.size]) }
                     }
                 }
             }
@@ -620,7 +630,12 @@ private fun SongReveal(ui: QuizUi, act: QuizAct, q: QuizState) {
     val s = q.song ?: return
     val t = rememberAge(q.phaseStartedAt)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (!isWide) Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+            Cover(s, act, Modifier.fillMaxWidth(0.7f).aspectRatio(1f).flipIn(t, 0.05).clip(RoundedCornerShape(40.dp)))
+            Text(s.title, style = QType.title, textAlign = TextAlign.Center)
+            Text(s.artist, style = QType.body)
+            LevelBadge(q)
+        } else Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Cover(s, act, Modifier.fillMaxWidth(0.42f).aspectRatio(1f).flipIn(t, 0.05).clip(RoundedCornerShape(40.dp)))
             Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f).flipIn(t, 0.35)) {
@@ -672,7 +687,7 @@ private fun SongStage(ui: QuizUi, act: QuizAct, q: QuizState) {
             LevelBadge(q)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (lyrics.lines.isNotEmpty()) LyricsStage(lyrics, { clock?.positionSeconds() ?: 0.0 }, if (isWide) 54.sp else 34.sp, anchor = if (approach) 0.32f else 0.38f, before = 2, after = if (approach) 0 else 4)
+            if (lyrics.lines.isNotEmpty()) LyricsStage(lyrics, { clock?.positionSeconds() ?: 0.0 }, if (isWide) 54.sp else 34.sp, anchor = if (approach) 0.32f else 0.38f, before = 2, after = if (approach) 0 else 4, voices = false)
             else Text("♪", Modifier.align(Alignment.Center), style = QType.display)
         }
         AnimatedContent(approach && q.blank != null, transitionSpec = { (fadeIn() + slideInVertically { it }) togetherWith (fadeOut() + slideOutVertically { it }) }, label = "bottom") { a ->
@@ -696,9 +711,9 @@ private fun VoiceBar(ui: QuizUi, act: QuizAct, q: QuizState) {
     Glass(Modifier.fillMaxWidth(), padding = 14.dp, corner = 44.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundControl(if (shown < 0.02f) Icons.Rounded.VoiceOverOff else Icons.Rounded.RecordVoiceOver, null, color = if (shown < 0.02f) Show.raised else accent) { send(if (shown < 0.02f) 0.6f else 0f) }
-            Text("Voix d'origine", Modifier.padding(horizontal = 16.dp), style = QType.body.copy(color = Show.cream, fontWeight = FontWeight.Bold), maxLines = 1)
+            if (isWide) Text("Voix d'origine", Modifier.padding(horizontal = 16.dp), style = QType.body.copy(color = Show.cream, fontWeight = FontWeight.Bold), maxLines = 1) else Spacer(Modifier.width(10.dp))
             ShowSlider(v, Modifier.weight(1f), height = 56.dp, step = 0.05f, label = "Voix d'origine", onMove = { shown = it }) { send(it) }
-            Text("${(shown * 100).roundToInt()} %", Modifier.width(104.dp), style = QType.subtitle, textAlign = TextAlign.End, maxLines = 1)
+            Text("${(shown * 100).roundToInt()} %", Modifier.width(if (isWide) 104.dp else 72.dp), style = if (isWide) QType.subtitle else QType.body.copy(color = Show.cream), textAlign = TextAlign.End, maxLines = 1)
             if (ui.isHost) { Spacer(Modifier.width(14.dp)); RoundControl(Icons.Rounded.Replay, null) { act.send(ClientMessage.quizControl(QuizCommand.replay)) } }
         }
     }
@@ -711,9 +726,9 @@ private fun SlotGrid(q: QuizState, blank: QuizBlank, playerID: String?, editable
     val verdicts = playerID?.let { q.verdicts?.get(it) }
     val locked = playerID?.let { q.guesses[it]?.locked } == true
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val perRow = minOf(blank.wordCount, 6).coerceAtLeast(1)
-        val gap = 16.dp
-        val w = min((maxWidth - gap * (perRow - 1)) / perRow, 280.dp)
+        val perRow = minOf(blank.wordCount, if (maxWidth > 560.dp) 6 else 3).coerceAtLeast(1)
+        val gap = if (maxWidth > 560.dp) 16.dp else 10.dp
+        val w = min((maxWidth - gap * (perRow - 1)) / perRow - 1.dp, 280.dp)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(18.dp), maxItemsInEachRow = perRow) {
             repeat(blank.wordCount) { i ->
                 val hint = blank.hints.firstOrNull { it.index == i }
@@ -739,9 +754,9 @@ private fun SlotGrid(q: QuizState, blank: QuizBlank, playerID: String?, editable
                                 repeat(letters.coerceAtMost(10)) { Box(Modifier.size(10.dp).clip(CircleShape).background(Show.muted)) }
                             }
                         } else {
-                            val size = (w.value / maxOf(shown.length, 4) * 1.4f).coerceIn(18f, 38f)
+                            val size = (w.value / maxOf(shown.length, 4) * 1.42f).coerceIn(18f, 40f)
                             Text(shown, color = if (fill == Show.panel) Show.lilac else Show.ink,
-                                fontSize = size.sp, fontFamily = FlexWide, fontWeight = FontWeight(800), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp))
+                                fontSize = size.sp, fontFamily = Flex, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp))
                         }
                         if (editable && !back) Icon(Icons.Rounded.Edit, null, Modifier.align(Alignment.TopEnd).padding(10.dp).size(22.dp), tint = if (fill == Show.panel) Show.muted else Show.ink.copy(alpha = 0.5f))
                     }
@@ -805,13 +820,13 @@ private fun AnswerStage(ui: QuizUi, act: QuizAct, q: QuizState, me: String?) {
                 AnimatedContent(editing, transitionSpec = { (fadeIn() + slideInVertically { it / 2 }) togetherWith fadeOut() }, label = "bar") { e ->
                     if (e != null) EditBar(e, blank.wordCount, text, { text = it }, { commit(e) }) { editing = null }
                     else Row(Modifier.fillMaxWidth().height(160.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SoftButton("Rechanter", Icons.Rounded.Mic, height = 72.dp, enabled = open) { act.send(ClientMessage.quizResing(me)) }
+                        SoftButton(if (isWide) "Rechanter" else "", Icons.Rounded.Mic, height = 72.dp, enabled = open) { act.send(ClientMessage.quizResing(me)) }
                         Spacer(Modifier.width(16.dp))
-                        SoftButton("Effacer", Icons.Rounded.Backspace, height = 72.dp, enabled = open) { act.send(ClientMessage.quizGuess(List(blank.wordCount) { "" }, me)) }
+                        SoftButton(if (isWide) "Effacer" else "", Icons.Rounded.Backspace, height = 72.dp, enabled = open) { act.send(ClientMessage.quizGuess(List(blank.wordCount) { "" }, me)) }
                         Spacer(Modifier.weight(1f))
-                        Text(if (g?.locked == true) "Validé" else if (ui.settings.holdToLock) "Maintenez\npour valider" else "Touchez\npour valider", Modifier.padding(end = 24.dp),
+                        if (isWide) Text(if (g?.locked == true) "Validé" else if (ui.settings.holdToLock) "Maintenez\npour valider" else "Touchez\npour valider", Modifier.padding(end = 24.dp),
                             style = QType.body.copy(color = Show.cream, fontWeight = FontWeight.Bold), textAlign = TextAlign.End)
-                        HoldRing(156.dp, ui.settings.holdToLock, g?.locked == true, color = Show.mint, onDone = { act.send(ClientMessage.quizLock(me)) }) {
+                        HoldRing(if (isWide) 156.dp else 116.dp, ui.settings.holdToLock, g?.locked == true, color = Show.mint, onDone = { act.send(ClientMessage.quizLock(me)) }) {
                             Icon(if (g?.locked == true) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, Modifier.size(64.dp), tint = if (g?.locked == true) Show.mint else Show.ink)
                         }
                     }
@@ -823,7 +838,7 @@ private fun AnswerStage(ui: QuizUi, act: QuizAct, q: QuizState, me: String?) {
         if (revealing && pts != null && pts > 0 && q.revealedCount >= blank.wordCount) {
             val pop = remember { Animatable(0f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, spring(0.4f, 260f)) }
-            Box(Modifier.align(Alignment.TopEnd).size(168.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; rotationZ = -10f }.clip(Forms.burst).background(Show.score), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.TopEnd).size(168.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; rotationZ = -10f }.background(Show.score, Forms.burst), contentAlignment = Alignment.Center) {
                 Text("+${points(pts)}", style = QType.headline.copy(fontSize = if (pts >= 1000) 30.sp else 44.sp, color = Show.ink))
             }
         }
@@ -838,9 +853,9 @@ private fun MicRing(ui: QuizUi, act: QuizAct, q: QuizState, me: String) {
     val listening = q.listening[me] == true
     val c = if (!ui.micOn) Show.brick else if (listening) Show.mint else Show.butter
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(when { !ui.micOn -> "Micro coupé"; listening -> "J'écoute…"; else -> "Chantez" }, style = QType.subtitle.copy(color = c), modifier = Modifier.padding(end = 18.dp))
-        Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(120.dp).graphicsLayer { val k = 0.62f + 0.38f * level.coerceIn(0f, 1f); scaleX = k; scaleY = k; rotationZ = level * 60f }.clip(Forms.cookie12).background(c))
+        if (isWide) Text(when { !ui.micOn -> "Micro coupé"; listening -> "J'écoute…"; else -> "Chantez" }, style = QType.subtitle.copy(color = c), modifier = Modifier.padding(end = 18.dp))
+        Box(Modifier.size(if (isWide) 120.dp else 84.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().graphicsLayer { val k = 0.62f + 0.38f * level.coerceIn(0f, 1f); scaleX = k; scaleY = k; rotationZ = level * 60f }.background(c, Forms.cookie12))
             Icon(if (ui.micOn) Icons.Rounded.Mic else Icons.Rounded.MicOff, null, Modifier.size(40.dp), tint = Show.ink)
         }
     }
@@ -944,7 +959,7 @@ private fun FinaleOffer(ui: QuizUi, act: QuizAct, q: QuizState) {
 @Composable
 private fun FinaleButton(modifier: Modifier, title: String, sub: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, enabled: Boolean, onClick: () -> Unit) {
     Column(modifier.fillMaxHeight().press(enabled, depth = 0.97f, onClick = onClick).clip(RoundedCornerShape(52.dp)).background(color).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(160.dp).clip(Forms.cookie12).background(Show.ink), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(80.dp), tint = color) }
+        Box(Modifier.size(160.dp).background(Show.ink, Forms.cookie12), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(80.dp), tint = color) }
         Spacer(Modifier.height(24.dp))
         Text(title, style = QType.headline.copy(fontSize = 40.sp, lineHeight = 46.sp, color = Show.ink), textAlign = TextAlign.Center)
         Text(sub, Modifier.padding(top = 8.dp), style = QType.subtitle.copy(color = Show.ink), textAlign = TextAlign.Center)
@@ -996,7 +1011,7 @@ private fun ScoreBoard(ui: QuizUi, q: QuizState) {
                     Box {
                         PlayerFace(p, if (many) 48.dp else 60.dp, color = if (active) Show.cream else c)
                         if ((q.isMatch && p.id == q.holderID) || (q.format == QuizFormat.duel && q.champion?.playerID == p.id))
-                            Box(Modifier.align(Alignment.TopEnd).offset(8.dp, (-6).dp).size(30.dp).clip(Forms.cookie).background(if (active) Show.ink else Show.butter), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(17.dp), tint = if (active) Show.butter else Show.ink) }
+                            Box(Modifier.align(Alignment.TopEnd).offset(8.dp, (-6).dp).size(30.dp).background(if (active) Show.ink else Show.butter, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(17.dp), tint = if (active) Show.butter else Show.ink) }
                     }
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
                         Text(p.name, style = QType.subtitle.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1076,7 +1091,7 @@ private fun VoiceCard(ui: QuizUi, act: QuizAct, q: QuizState) {
 private fun JokerToken(k: QuizJokerKind, n: Int, enabled: Boolean, size: Dp = 92.dp, onClick: () -> Unit) {
     val c = when (k) { QuizJokerKind.deuxMots -> Show.mint; QuizJokerKind.initiales -> Show.lilac; QuizJokerKind.reecoute -> Show.butter }
     Box(Modifier.size(size).press(enabled, depth = 0.84f, onClick = onClick)) {
-        Box(Modifier.fillMaxSize().clip(Forms.clover).background(if (n > 0) c else Show.raised), contentAlignment = Alignment.Center) { Icon(k.icon, k.title, Modifier.size(size * 0.42f).alpha(if (enabled || n == 0) 1f else 0.6f), tint = if (n > 0) Show.ink else Show.muted) }
+        Box(Modifier.fillMaxSize().background(if (n > 0) c else Show.raised, Forms.clover), contentAlignment = Alignment.Center) { Icon(k.icon, k.title, Modifier.size(size * 0.42f).alpha(if (enabled || n == 0) 1f else 0.6f), tint = if (n > 0) Show.ink else Show.muted) }
         Box(Modifier.align(Alignment.BottomEnd).size(size * 0.36f).clip(CircleShape).background(Show.cream), contentAlignment = Alignment.Center) {
             Text(if (n >= QuizJokerCounts.UNLIMITED) "∞" else "$n", color = Show.ink, fontWeight = FontWeight.Black, fontSize = 18.sp)
         }
@@ -1232,12 +1247,12 @@ private fun Results(ui: QuizUi, act: QuizAct, q: QuizState, wide: Boolean, newGa
                 }
                 ui.stats?.let { s ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        BigStat("${(s.wordAccuracy * 100).roundToInt()} %", "mots justes", Modifier.weight(1f))
-                        BigStat("${(s.roundAccuracy * 100).roundToInt()} %", "manches", Modifier.weight(1f))
+                        BigStat("${(s.wordAccuracy * 100).roundToInt()} %", "mots justes", Modifier.weight(1f), Show.panel)
+                        BigStat("${(s.roundAccuracy * 100).roundToInt()} %", "manches", Modifier.weight(1f), Show.panel)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        BigStat("${s.longestStreak}", "meilleure série", Modifier.weight(1f))
-                        BigStat(s.averageSecondsToLock?.let { "%.1f s".format(it) } ?: "${s.jokersUsed}", if (s.averageSecondsToLock != null) "pour valider" else "jokers", Modifier.weight(1f))
+                        BigStat("${s.longestStreak}", "meilleure série", Modifier.weight(1f), Show.panel)
+                        BigStat(s.averageSecondsToLock?.let { "%.1f s".format(it) } ?: "${s.jokersUsed}", if (s.averageSecondsToLock != null) "pour valider" else "jokers", Modifier.weight(1f), Show.panel)
                     }
                 }
                 if (q.challengeAvailable == true && ui.isHost)
@@ -1272,7 +1287,7 @@ private fun OutcomeShow(q: QuizState) {
     Box(Modifier.fillMaxSize().background(Show.night).clickable(remember { MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
         if (win) {
             QuizCelebration({ t.value }, colors)
-            ScoreShowEffects({ t.value + 1.2 }, "${q.gameID}-${q.round}", if (q.stage == QuizMatchStage.finale || q.inFinale) ScoreShow.Tier.Legend else ScoreShow.Tier.Fireworks, colors + festive, true, { Offset(0.5f, 0.4f) })
+            ScoreShowEffects({ t.value + 1.2 }, "${q.gameID}-${q.round}", if (q.stage == QuizMatchStage.finale || q.inFinale) ScoreShow.Tier.Legend else ScoreShow.Tier.Fireworks, colors + festive, true, { Offset(0.5f, 0.4f) }, paperOnly = true)
         }
         Column(Modifier.fillMaxWidth().padding(QSpace.margin), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
             Text(head, Modifier.flipIn(t).clip(RoundedCornerShape(64.dp)).background(if (win) Show.butter else Show.raised).padding(horizontal = 44.dp, vertical = 18.dp),
@@ -1307,18 +1322,18 @@ private fun GameOverShow(q: QuizState, t: State<Double>, skip: () -> Unit) {
     val wide = isWide
     Box(Modifier.fillMaxSize().background(Show.night).clickable(remember { MutableInteractionSource() }, null) { skip() }, contentAlignment = Alignment.Center) {
         QuizCelebration({ t.value }, colors)
-        if (!q.practice && total > 0) ScoreShowEffects({ t.value }, q.gameID, if (q.title != null) ScoreShow.Tier.Legend else ScoreShow.Tier.Fireworks, colors + festive, true, { Offset(0.5f, 0.42f) })
+        if (!q.practice && total > 0) ScoreShowEffects({ t.value }, q.gameID, if (q.title != null) ScoreShow.Tier.Legend else ScoreShow.Tier.Fireworks, colors + festive, true, { Offset(0.5f, 0.42f) }, paperOnly = true)
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(if (wide) 440.dp else 260.dp).flipIn(t, 0.2).clip(Forms.cookie12).background(c), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(if (wide) 440.dp else 260.dp).flipIn(t, 0.2).background(c, Forms.cookie12), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (lead != null) Box(Modifier.size(if (wide) 104.dp else 64.dp).clip(CircleShape).background(Show.cream), contentAlignment = Alignment.Center) { Text(lead.emoji ?: lead.name.take(1), fontSize = if (wide) 50.sp else 30.sp, fontWeight = FontWeight.Black, color = Show.ink) }
                     if (!q.practice) Text(points(count), style = QType.display.copy(fontSize = (if (total >= 1000) 76 else 130).let { if (wide) it else it / 2 }.sp, lineHeight = (if (total >= 1000) 84 else 138).let { if (wide) it else it / 2 }.sp, color = Show.ink))
                 }
             }
-            Text(when { lead != null -> if (winners.size > 1) winners.joinToString(" & ") { it.name } else lead.name; q.players.size > 1 && top > 0 -> "Égalité !"; else -> "Partie terminée" }, style = QType.display, textAlign = TextAlign.Center)
-            if (finale) Text("points gagnés pour la cagnotte", style = QType.subtitle)
+            Text(when { lead != null -> if (winners.size > 1) winners.joinToString(" & ") { it.name } else lead.name; q.players.size > 1 && top > 0 -> "Égalité !"; else -> "Partie terminée" }, Modifier.clip(RoundedCornerShape(50)).background(Show.cream).padding(horizontal = 40.dp, vertical = 10.dp), style = QType.headline.copy(color = Show.ink), textAlign = TextAlign.Center)
+            if (finale) Text("points gagnés pour la cagnotte", Modifier.clip(RoundedCornerShape(50)).background(Show.night).padding(horizontal = 24.dp, vertical = 8.dp), style = QType.body.copy(color = Show.cream))
             q.title?.let { Text(it, Modifier.clip(RoundedCornerShape(50)).background(Show.butter).padding(horizontal = 28.dp, vertical = 10.dp), style = QType.title.copy(color = Show.ink)) }
-            Text("Touchez pour voir les résultats", Modifier.graphicsLayer { alpha = ScoreShow.appear(t.value, 2.0).toFloat() }, style = QType.body)
+            Text("Touchez pour voir les résultats", Modifier.graphicsLayer { alpha = ScoreShow.appear(t.value, 2.0).toFloat() }.clip(RoundedCornerShape(50)).background(Show.night).padding(horizontal = 24.dp, vertical = 8.dp), style = QType.body)
         }
     }
 }

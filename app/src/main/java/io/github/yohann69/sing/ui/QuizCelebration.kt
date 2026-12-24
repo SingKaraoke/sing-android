@@ -34,7 +34,7 @@ fun QuizCelebration(t: () -> Double, colors: List<Color>, modifier: Modifier = M
             val c = Offset(size.width / 2, size.height / 2)
             val r = size.maxDimension * 1.3f
             val n = all.size * 3
-            for (i in 0 until n) drawArc(lerp(Show.night, all[i % all.size], 0.55f), (t() * 12 + 360.0 * i / n).toFloat(), 360f / n + 0.3f, true, Offset(c.x - r, c.y - r), androidx.compose.ui.geometry.Size(2 * r, 2 * r))
+            for (i in 0 until n) drawArc(lerp(Show.night, all[i % all.size], 0.82f), (t() * 12 + 360.0 * i / n).toFloat(), 360f / n + 0.3f, true, Offset(c.x - r, c.y - r), androidx.compose.ui.geometry.Size(2 * r, 2 * r))
         }
         for (i in 0 until 3) Canvas(Modifier.fillMaxSize().graphicsLayer {
             val now = t()
@@ -42,7 +42,7 @@ fun QuizCelebration(t: () -> Double, colors: List<Color>, modifier: Modifier = M
             cameraDistance = 10f * density
             val pop = ScoreShow.pop(now, 0.1 + i * 0.14).toFloat().coerceAtLeast(0.01f)
             scaleX = pop; scaleY = pop
-        }) { drawCircle(all[i % all.size], size.minDimension * (0.36f + i * 0.13f), center, style = Stroke(width = (26 - i * 4) * density)) }
+        }) { drawCircle(if (i == 1) Show.ink else Show.cream, size.minDimension * (0.36f + i * 0.13f), center, style = Stroke(width = (26 - i * 4) * density)) }
     }
 }
 
