@@ -87,6 +87,25 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     private var micSentFor: io.github.yohann69.sing.protocol.PhoneMicStart? = null
 
+    private val _micDelay = MutableStateFlow<io.github.yohann69.sing.protocol.PhoneMicLatency?>(null)
+    val micDelay: StateFlow<io.github.yohann69.sing.protocol.PhoneMicLatency?> = _micDelay.asStateFlow()
+    private val _beeping = MutableStateFlow(false)
+    val beeping: StateFlow<Boolean> = _beeping.asStateFlow()
+
+    fun refreshMicDelay() = viewModelScope.launch {
+        if (_phoneMicOn.value && !_beeping.value) runCatching { client?.phoneMicLatency() }.getOrNull()?.let { _micDelay.value = it }
+    }
+
+    /** Beeps through the speakers and times them back through this tablet's mic, to see what the TV adds. */
+    fun beepTest() = viewModelScope.launch {
+        if (!_phoneMicOn.value || _beeping.value) return@launch
+        _beeping.value = true
+        runCatching { client?.beepTest() }
+            .onSuccess { r -> if (r != null) { _micDelay.value = r; if (r.beepHeard == false) showToast("The beep was not heard: pause the music, raise All voices and keep the tablet in the room") } }
+            .onFailure { showToast(reason(it, "Could not measure the delay")) }
+        _beeping.value = false
+    }
+
     private suspend fun startPhoneMic(announce: Boolean) {
         val host = _saved.value?.endpoint?.host ?: return
         val start = io.github.yohann69.sing.protocol.PhoneMicStart(_singer.value, myVoice())

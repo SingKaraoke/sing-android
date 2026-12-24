@@ -623,3 +623,17 @@ data class RecordingInfo(
 
 @Serializable
 data class PhoneMicSession(val port: Int, val key: String, val sampleRate: Int = 24000, val samplesPerPacket: Int = 480)
+
+/** Where this tablet's voice loses time on its way to the room, in ms; null where it could not be measured. */
+@Serializable
+data class PhoneMicLatency(
+    val captureMs: Double? = null,
+    val networkMs: Double? = null,
+    val bufferMs: Double = 0.0,
+    val macMs: Double = 0.0,
+    val speakersMs: Double? = null,
+    val totalMs: Double = 0.0,
+    val outputName: String? = null,
+    val outputKind: String? = null,
+    val beepHeard: Boolean? = null,
+)

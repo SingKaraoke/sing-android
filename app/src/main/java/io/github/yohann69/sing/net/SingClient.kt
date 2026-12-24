@@ -127,6 +127,16 @@ class SingClient(val endpoint: Endpoint, var token: String? = null) {
 
     suspend fun startPhoneMic(start: io.github.yohann69.sing.protocol.PhoneMicStart = io.github.yohann69.sing.protocol.PhoneMicStart()): PhoneMicSession =
         send(HttpMethod.Post, "/v1/mic/phone", json.encodeToString(io.github.yohann69.sing.protocol.PhoneMicStart.serializer(), start))
+    suspend fun phoneMicLatency(): io.github.yohann69.sing.protocol.PhoneMicLatency = get("/v1/mic/phone/latency")
+    suspend fun beepTest(): io.github.yohann69.sing.protocol.PhoneMicLatency {
+        val r = http.post(endpoint.base + "/v1/mic/phone/latency") {
+            token?.let { header("Authorization", "Bearer $it") }
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+            timeout { requestTimeoutMillis = 20_000 }
+        }
+        return json.decodeFromString<io.github.yohann69.sing.protocol.PhoneMicLatency>(check(r))
+    }
     suspend fun stopPhoneMic() { send<kotlinx.serialization.json.JsonElement>(HttpMethod.Delete, "/v1/mic/phone", "{}") }
     suspend fun searchLines(q: String): SearchResponse = get("/v1/lines", "q" to q)
     suspend fun ask(q: String): SearchResponse = get("/v1/ask", "q" to q)

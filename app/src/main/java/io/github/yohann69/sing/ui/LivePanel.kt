@@ -29,6 +29,7 @@ import io.github.yohann69.sing.protocol.micPresets
 import io.github.yohann69.sing.tr
 import io.github.yohann69.sing.watch
 import io.github.yohann69.sing.watchPlaying
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -122,9 +123,62 @@ private fun SoundTab(vm: PadViewModel) {
             else if (micOn) Text(tr("Connecting this tablet's mic…"), style = MaterialTheme.typography.bodySmall, color = Show.muted)
             if (micOn) MyLineBadge(vm)
         }
+        if (micOn) MicDelayCard(vm)
         val others = sources.filter { it.id != vm.mySourceId }
         if (others.isNotEmpty()) PanelCard(tr("Other mics")) { others.forEach { SourceRow(vm, it, host) } }
     })
+}
+
+/** How late this tablet's voice comes out, stage by stage, and what to change when the speakers are the slow part. */
+@Composable
+private fun MicDelayCard(vm: PadViewModel) {
+    val d by vm.micDelay.collectAsState()
+    val beeping by vm.beeping.collectAsState()
+    LaunchedEffect(Unit) { while (true) { vm.refreshMicDelay(); delay(2000) } }
+    PanelCard(tr("Voice delay")) {
+        val r = d
+        if (r == null) {
+            Text(tr("Measuring…"), style = MaterialTheme.typography.bodySmall, color = Show.muted)
+        } else {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${r.totalMs.roundToInt()} ms", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = delayColor(r.totalMs))
+                Text(if (r.speakersMs != null) tr("measured with the beep") else tr("without the TV or speakers"), Modifier.padding(start = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = Show.muted)
+            }
+            val scale = maxOf(r.totalMs, 1.0)
+            DelayRow(tr("Tablet mic"), r.captureMs, scale, Show.lilac)
+            DelayRow(tr("Wi-Fi"), r.networkMs, scale, Show.mint)
+            DelayRow(tr("Mac cushion"), r.bufferMs, scale, Show.butter)
+            DelayRow(tr("Mac effects and output"), r.macMs, scale, Show.cream)
+            DelayRow(r.outputName ?: tr("TV or speakers"), r.speakersMs, scale, Show.tangerine)
+            delayTip(r)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Show.cream) }
+        }
+        SoftButton(if (beeping) tr("Listening for the beeps…") else tr("Measure with a beep"), Icons.Rounded.GraphicEq, Modifier.fillMaxWidth(), enabled = !beeping) { vm.beepTest() }
+        Text(tr("Pause the music and keep the tablet in the room: the Mac plays four beeps and times them back through this tablet."), style = MaterialTheme.typography.bodySmall, color = Show.muted)
+    }
+}
+
+@Composable
+private fun DelayRow(label: String, ms: Double?, scale: Double, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(190.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.weight(1f).padding(horizontal = 10.dp)) { FlatBar({ ((ms ?: 0.0) / scale).toFloat().coerceIn(0f, 1f) }, height = 8.dp, color = color) }
+        Text(ms?.let { "${it.roundToInt()} ms" } ?: "?", Modifier.width(64.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+    }
+}
+
+private fun delayColor(ms: Double) = when { ms < 60 -> Show.mint; ms < 120 -> Show.butter; else -> Show.brick }
+
+private fun delayTip(r: io.github.yohann69.sing.protocol.PhoneMicLatency): String? {
+    val sp = r.speakersMs
+    return when {
+        r.outputKind == "airplay" -> tr("AirPlay always adds about two seconds: plug the speakers into the Mac instead.")
+        r.outputKind == "bluetooth" -> tr("Bluetooth speakers add 150 to 300 ms: use a cable (jack, USB or HDMI) to sing live.")
+        sp != null && sp > 50 && r.outputKind == "hdmi" -> tr("The TV adds {ms} ms. Turn on its Game mode (or Low latency), turn off its sound effects, or plug speakers or a soundbar straight into the Mac.").replace("{ms}", "${sp.roundToInt()}")
+        sp != null && sp > 50 -> tr("The speakers add {ms} ms. A wired output with no sound processing is faster.").replace("{ms}", "${sp.roundToInt()}")
+        (r.networkMs ?: 0.0) > 15 -> tr("The Wi-Fi is slow: use 5 GHz and keep the tablet near the router.")
+        sp == null && r.outputKind == "hdmi" -> tr("The sound goes through the TV, which macOS cannot time: measure with a beep to see what it adds.")
+        else -> null
+    }
 }
 
 /** Turns this device's mic on or off, asking Android for the microphone the first time. */
