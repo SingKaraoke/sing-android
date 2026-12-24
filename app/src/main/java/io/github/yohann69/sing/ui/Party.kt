@@ -99,16 +99,18 @@ fun TonightPage(vm: PadViewModel, wide: Boolean, addSinger: () -> Unit) {
             }
         }
     }
-    val all: LazyListScope.() -> Unit = {
-        sections()
-        if (partyOn && vm.isHost) item { SoftButton(tr("End the party"), Icons.Rounded.Celebration, Modifier.padding(top = 16.dp), height = 60.dp, tint = Show.tangerine) { ending = true } }
-    }
+    val end = @Composable { m: Modifier -> if (partyOn && vm.isHost) SoftButton(tr("End the party"), Icons.Rounded.Celebration, m, height = 56.dp, tint = Show.tangerine) { ending = true } }
     Box(Modifier.fillMaxSize()) {
         val mod = Modifier.fillMaxSize()
         val pad = PaddingValues(start = if (wide) 28.dp else 16.dp, end = if (wide) 28.dp else 16.dp, top = if (wide) 20.dp else 4.dp, bottom = 24.dp)
         if (wide) LazyColumn(mod, contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text(tr("Tonight"), style = MaterialTheme.typography.displaySmall) }
-            all()
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Tonight"), Modifier.weight(1f), style = MaterialTheme.typography.displaySmall)
+                    end(Modifier)
+                }
+            }
+            sections()
         }
         else QueueList(vm, compact = false, mod, pad, header = {
             item {
@@ -116,7 +118,7 @@ fun TonightPage(vm: PadViewModel, wide: Boolean, addSinger: () -> Unit) {
                 Heading(if (queue.isEmpty()) tr("The queue is empty") else "${tr("Up next")} · ${queue.size} · ~$minutes min", Icons.Rounded.QueueMusic)
                 if (queue.isNotEmpty()) Text(tr("Hold a song to move it, swipe it left to remove it."), style = MaterialTheme.typography.bodySmall, color = Show.muted, modifier = Modifier.padding(bottom = 6.dp))
             }
-        }, footer = all)
+        }, footer = { sections(); item { end(Modifier.padding(top = 16.dp)) } })
     }
     song?.let { SongSheet(vm, it) { song = null } }
 }

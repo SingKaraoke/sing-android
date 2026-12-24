@@ -23,6 +23,7 @@ function quiz(phase,x={}){return{gameID:'g'+(x.gid||1),phase,phaseStartedAt:now(
 const cats=[['Pitch',88],['Rhythm',93],['Stability',81],['Energy',96]].map(([name,value])=>({name,value,note:name==='Pitch'?'Les aigus du refrain sont superbes':''}));
 const scenes={
  idle(){st={...st,mode:'karaoke',quiz:null,result:null,nowPlaying:{state:'idle'},queue:[]}},
+ wait(){scenes.play();st={...st,session:{id:1,startedAt:now(),playCount:3},nowPlaying:{state:'idle'},queue:st.queue}},
  play(){t0=now();st={...st,mode:'karaoke',quiz:null,result:null,nowPlaying:{entry:entry(0,[1],0),state:'playing',positionMs:0,positionAt:t0,guideVocal:.2,keyShift:0,tempo:1,lyricOffsetMs:0},queue:[entry(1,[2,3],4),entry(2,[4],8),entry(3,[5],12),entry(4,[1],16),entry(5,[6],20),entry(6,[7],24)]}},
  count(){scenes.play();st.nowPlaying.state='countdown'},
  result(){st={...st,mode:'karaoke',nowPlaying:{...st.nowPlaying,entry:entry(0,[1,2],0),state:'finished'},result:{entryID:'x'+now(),songTitle:songs[0].title,artist:songs[0].artist,singers:[singers[0],singers[1]],total:91,grade:'A',title:'Voix de velours',comment:'La salle en redemande.',categories:cats,badges:['Record de la soirée','Sans faute au refrain'],leaderboard:[],endedAt:now(),applause:87,details:[{id:'a',padID:'pad1',singerID:1,name:'Léa',colorHex:'#FF8A3D',total:96,grade:'S',title:'Légende du salon',comment:'Rien à redire, la salle est debout.',categories:cats},{id:'b',singerID:2,name:'Hugo',colorHex:'#7BE07B',total:84,grade:'B',title:'Solide',comment:'',categories:cats}]},leaderboard:[{name:'Léa',count:96,colorHex:'#FF8A3D'},{name:'Hugo',count:84,colorHex:'#7BE07B'},{name:'Inès',count:79,colorHex:'#FFC145'},{name:'Malik',count:71,colorHex:'#B28DFF'}]}},
@@ -63,6 +64,7 @@ http.createServer((q,r)=>{const u=new URL(q.url,'http://x'),p=u.pathname,j=o=>{r
  if(p==='/v1/owner')return j({pinRequired:false,storage:{categories:[{id:'stems',name:'Pistes séparées',bytes:4.2e10|0?42000000000:0,items:200,clearable:true}],totalBytes:52000000000,diskFreeBytes:240000000000,diskTotalBytes:994000000000,biggestSongs:[]},pads:[{id:'pad1',name:'Tablette',role:'host',pairedAt:now(),connected:true}]});
  if(p==='/v1/owner/models'||p==='/v1/owner/audit')return j([]);
  if(p.startsWith('/v1/stats/singers'))return j({singer:singers[0],plays:3});
+ if(p==='/v1/soundcheck')return j({outputName:'TV du salon',outputKind:'hdmi',musicVolume:.8,tvOn:false,mics:[{id:'input-0',name:'Micro du Mac',heard:true,level:.4},{id:'phone-pad9',name:'Tablette salon',heard:false,level:0,problem:'This mic is muted.'}]});
  if(p==='/v1/recap'){r.statusCode=404;return j({code:'x',message:'none'})}
  if(p==='/v1/mic/phone')return j({port:47999,key:Buffer.from('12345678').toString('base64'),sampleRate:24000});
  q.method==='GET'?(r.statusCode=404,j({code:'404',message:p})):j({});
