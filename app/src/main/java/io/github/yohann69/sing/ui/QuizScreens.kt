@@ -731,7 +731,7 @@ private fun SlotGrid(q: QuizState, blank: QuizBlank, playerID: String?, editable
         val w = min((maxWidth - gap * (perRow - 1)) / perRow - 1.dp, 280.dp)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(18.dp), maxItemsInEachRow = perRow) {
             repeat(blank.wordCount) { i ->
-                val hint = blank.hints.firstOrNull { it.index == i }
+                val hint = blank.hints.firstOrNull { it.index == i && (it.playerID == null || it.playerID == playerID) }
                 val word = if (hint?.kind == "word") hint.text else words.getOrNull(i).orEmpty()
                 val flipped = slotFlipped(q, playerID, i)
                 val right = verdicts?.getOrNull(i) == true

@@ -113,7 +113,8 @@ data class QuizTheme(val id: String, val name: String, val kind: String, val sym
 data class QuizSong(val id: Long, val title: String, val artist: String, val year: Int? = null, val hasArtwork: Boolean = false, val palette: List<String>? = null)
 
 @Serializable
-data class QuizHint(val index: Int, val text: String, val kind: String)
+/** [playerID]: in the party game, the only player who paid for this hint. */
+data class QuizHint(val index: Int, val text: String, val kind: String, val playerID: String? = null)
 
 @Serializable
 data class QuizBlank(val wordCount: Int, val letterCounts: List<Int> = emptyList(), val masks: List<String> = emptyList(), val startMs: Long = 0, val hints: List<QuizHint> = emptyList())

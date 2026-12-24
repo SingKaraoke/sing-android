@@ -69,7 +69,10 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     val phoneMicOn: StateFlow<Boolean> = _phoneMicOn.asStateFlow()
 
     /** Uses this phone as a wireless mic through the Mac's speakers. */
-    fun togglePhoneMic() = setPhoneMic(!_phoneMicOn.value)
+    fun togglePhoneMic(): Job { quizTurnedMicOn = false; return setPhoneMic(!_phoneMicOn.value) }
+
+    /** The quiz turned the mic on by itself, so it turns it off when the quiz is over. */
+    private var quizTurnedMicOn = false
 
     private val micLock = Mutex()
 
@@ -209,7 +212,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The player's device is their mic: turn it on unless the Mac listens to another mic for them. */
     fun quizMicOn(q: QuizState, playerID: String) {
-        if (!_phoneMicOn.value && q.player(playerID)?.micSourceID == null && q.recognition?.typingOnly != true) setPhoneMic(true)
+        if (!_phoneMicOn.value && q.player(playerID)?.micSourceID == null && q.recognition?.typingOnly != true) { quizTurnedMicOn = true; setPhoneMic(true) }
     }
 
     /** Isolated during the shared song: this device hears nothing. */
@@ -418,7 +421,9 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun handle(m: ServerMessage) {
         when (m) {
-            is ServerMessage.State -> { _state.value = m.state; guestsLive = m.state.settings.privacy.guestsControlLive; refreshLyrics(); notifier.update(m.state, _singer.value, true); syncPhoneMic(); restorePhoneMic(m.state) }
+            is ServerMessage.State -> { _state.value = m.state; guestsLive = m.state.settings.privacy.guestsControlLive; refreshLyrics(); notifier.update(m.state, _singer.value, true); syncPhoneMic(); restorePhoneMic(m.state)
+                if (quizTurnedMicOn && m.state.mode != AppMode.quiz) { quizTurnedMicOn = false; setPhoneMic(false) }
+            }
             is ServerMessage.Position -> _state.update { it.copy(nowPlaying = it.nowPlaying.copy(positionMs = m.positionMs, positionAt = m.at)) }
             is ServerMessage.Progress -> _state.update {
                 val map = it.preparingByID.toMutableMap()
