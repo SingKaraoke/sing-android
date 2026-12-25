@@ -272,8 +272,9 @@ private fun PlayersScreen(ui: QuizUi, act: QuizAct, wide: Boolean, format: QuizF
     }
     var team by rememberSaveable { mutableStateOf(false) }
     var strictness by remember { mutableStateOf<QuizStrictness?>(null) }
-    var timer by rememberSaveable { mutableIntStateOf(0) }
-    var finale by rememberSaveable { mutableStateOf(true) }
+    // A new game starts from the quiz settings, "no limit" included.
+    var timer by rememberSaveable { mutableIntStateOf(ui.settings.answerSeconds.roundToInt()) }
+    var finale by rememberSaveable { mutableStateOf(ui.settings.finale) }
     var rounds by rememberSaveable { mutableIntStateOf(ui.settings.partyRounds) }
     var song by remember { mutableStateOf<SongSummary?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -293,7 +294,7 @@ private fun PlayersScreen(ui: QuizUi, act: QuizAct, wide: Boolean, format: QuizF
             listOf(QuizPlayer(java.util.UUID.randomUUID().toString(), singers.joinToString(" & ") { it.name }, singers[0].emoji, singers[0].colorHex, singers.map { it.id }, pad))
         else singers.map { s -> QuizPlayer(java.util.UUID.randomUUID().toString(), s.name, s.emoji, s.colorHex, listOf(s.id), if (singers.size == 1 || s.id == ui.mySinger) pad else null) }
         act.send(ClientMessage.quizStart(QuizSetup(format, players, songID = if (format == QuizFormat.entrainement) song?.id else null, strictness = strictness,
-            answerSeconds = timer.takeIf { it > 0 }?.toDouble(), finale = if (format == QuizFormat.match || format == QuizFormat.parcours) finale else null,
+            answerSeconds = timer.toDouble(), finale = if (format == QuizFormat.match || format == QuizFormat.parcours) finale else null,
             partyRounds = if (format == QuizFormat.ensemble) rounds else null)))
     }
     Panes(wide, main = {
@@ -330,10 +331,19 @@ private fun PlayersScreen(ui: QuizUi, act: QuizAct, wide: Boolean, format: QuizF
                             else -> say("Joue")
                         }
                         PlayerToken(s, role, format == QuizFormat.match && s.id in holders) {
-                            picked = if (order >= 0) picked - s.id else (picked + s.id).takeLast(maxPlayers)
+                            picked = when {
+                                order >= 0 -> picked - s.id
+                                // The title holder stays: a third pick replaces the challenger.
+                                format == QuizFormat.match && picked.size == 2 && picked[0] in holders -> listOf(picked[0], s.id)
+                                else -> (picked + s.id).takeLast(maxPlayers)
+                            }
                         }
                     }
                     AddToken(act.pickSinger)
+                }
+                if ((two || format == QuizFormat.ensemble) && picked.size > 1 && !team) {
+                    Spacer(Modifier.height(20.dp))
+                    Text(if (two) say("Une seule tablette ? Passez-la au joueur dont c'est le tour. Sinon, il touche « C'est moi » sur la sienne.") else say("Chaque joueur répond sur sa propre tablette : sur les autres, touchez « C'est moi » une fois la partie lancée."), style = QType.body)
                 }
                 if (format == QuizFormat.ensemble && picked.size > 1) {
                     Spacer(Modifier.height(24.dp))
@@ -367,7 +377,7 @@ private fun PlayersScreen(ui: QuizUi, act: QuizAct, wide: Boolean, format: QuizF
                     Text(say("Juge"), style = QType.subtitle)
                     Segments(listOf<Pair<QuizStrictness?, String>>(null to say("Auto"), QuizStrictness.strict to say("Strict"), QuizStrictness.fair to say("Juste"), QuizStrictness.lenient to say("Souple")), strictness) { strictness = it }
                     Text(say("Temps pour répondre"), style = QType.subtitle)
-                    Segments(listOf(0 to "∞", 15 to "15 s", 30 to "30 s", 60 to "60 s"), timer) { timer = it }
+                    Segments((listOf(0, 15, 30, 60) + timer).distinct().sorted().map { it to if (it == 0) "∞" else "$it s" }, timer) { timer = it }
                     if (format == QuizFormat.match || format == QuizFormat.parcours) ToggleRow(if (format == QuizFormat.match) say("Finale pour le gagnant") else say("Quitte ou double"), finale) { finale = it }
                     if (format == QuizFormat.ensemble) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(say("Manches"), Modifier.weight(1f), style = QType.subtitle)
@@ -817,6 +827,10 @@ private fun AnswerStage(ui: QuizUi, act: QuizAct, q: QuizState, me: String?) {
                     editing = i; text = words?.getOrNull(i).orEmpty()
                 }
             }
+            // Nobody has taken this player yet: whoever holds this tablet can.
+            who?.takeIf { me == null && !revealing && it.padID == null && q.phase.isAnswering && (q.format != QuizFormat.ensemble) }?.let { p ->
+                BigButton(say("C'est moi : ${p.name}"), Icons.Rounded.PanTool, Modifier.fillMaxWidth(), height = 92.dp, color = hexColor(p.colorHex)) { act.send(ClientMessage.quizClaim(p.id)) }
+            }
             if (me != null && !revealing && (q.phase.isAnswering || q.phase == QuizPhase.locked)) {
                 AnimatedContent(editing, transitionSpec = { (fadeIn() + slideInVertically { it / 2 }) togetherWith fadeOut() }, label = "bar") { e ->
                     if (e != null) EditBar(e, blank.wordCount, text, { text = it }, { commit(e) }) { editing = null }
@@ -980,7 +994,8 @@ private fun Rail(ui: QuizUi, act: QuizAct, q: QuizState) {
         if (voiceInRail(q)) VoiceCard(ui, act, q)
         ui.me?.let { Jokers(act, q, it) }
         val free = q.players.filter { it.padID == null }
-        if (ui.me == null && ui.myPlayers.isEmpty() && free.isNotEmpty()) Glass(Modifier.fillMaxWidth()) {
+        // In turns, one tablet can serve both players; in the party game everyone answers at once, on their own.
+        if (ui.me == null && (ui.myPlayers.isEmpty() || q.format != QuizFormat.ensemble) && free.isNotEmpty()) Glass(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(say("Vous jouez ?"), style = QType.subtitle)
                 free.forEach { p -> BigButton(say("C'est moi : ${p.name}"), null, Modifier.fillMaxWidth(), color = hexColor(p.colorHex)) { act.send(ClientMessage.quizClaim(p.id)) } }
@@ -1011,7 +1026,7 @@ private fun ScoreBoard(ui: QuizUi, q: QuizState) {
                 Row(Modifier.fillMaxWidth().height(if (many) 68.dp else 88.dp).clip(RoundedCornerShape(30.dp)).background(if (active) c else Show.raised).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box {
                         PlayerFace(p, if (many) 48.dp else 60.dp, color = if (active) Show.cream else c)
-                        if ((q.isMatch && p.id == q.holderID) || (q.format == QuizFormat.duel && q.champion?.playerID == p.id))
+                        if ((q.isMatch && p.id == q.holderID) || (q.format == QuizFormat.duel && q.holdsTitle(p)))
                             Box(Modifier.align(Alignment.TopEnd).offset(8.dp, (-6).dp).size(30.dp).background(if (active) Show.ink else Show.butter, Forms.cookie), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(17.dp), tint = if (active) Show.butter else Show.ink) }
                     }
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -1193,11 +1208,12 @@ private fun Booth(ui: QuizUi, act: QuizAct, q: QuizState, playerID: String, peek
 private fun Results(ui: QuizUi, act: QuizAct, q: QuizState, wide: Boolean, newGame: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(q.gameID) { delay(250); shown = true }
-    val ranked = q.players.sortedByDescending { q.scores[it.id] ?: 0 }
-    val lead = ranked.firstOrNull()
+    val ranked = q.ranking
+    val winners = q.winnerIDs.orEmpty()
+    val lead = ranked.firstOrNull()?.takeIf { q.practice || it.id in winners }
     Panes(wide, main = {
         Column(Modifier.fillMaxSize()) {
-            Header(say("Résultats · ${q.format.title}"), q.title?.let(::say) ?: lead?.let { if (q.practice) say("Bien chanté, ${it.name} !") else say("${it.name} gagne !") } ?: say("Partie terminée"),
+            Header(say("Résultats · ${q.format.title}"), q.title?.let(::say) ?: (if (winners.size > 1) say("Égalité !") else null) ?: lead?.let { if (q.practice) say("Bien chanté, ${it.name} !") else say("${it.name} gagne !") } ?: say("Partie terminée"),
                 color = lead?.let { hexColor(it.colorHex) } ?: Show.cream)
             Spacer(Modifier.height(16.dp))
             // The podium: second, first, third.

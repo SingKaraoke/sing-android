@@ -208,6 +208,10 @@ data class QuizState(
         else -> null
     }
     fun player(id: String?): QuizPlayer? = players.firstOrNull { it.id == id }
+    /** Final order: whoever won first (a tie keeps the title with its holder), then by points. */
+    val ranking: List<QuizPlayer> get() = players.sortedWith(compareByDescending<QuizPlayer> { it.id in winnerIDs.orEmpty() }.thenByDescending { scores[it.id] ?: 0 })
+    /** The title holder, recognised by their singers: a player gets a new id in each game. */
+    fun holdsTitle(p: QuizPlayer): Boolean = champion?.let { it.playerID == p.id || (p.singerIDs.isNotEmpty() && it.singerIDs.toSet() == p.singerIDs.toSet()) } == true
     fun isIsolated(id: String): Boolean = isolatedIDs?.contains(id) == true
     /** Holder first, then the challenger. */
     val matchPlayers: List<QuizPlayer> get() = player(holderID)?.let { h -> listOf(h) + players.filter { it.id != h.id } } ?: players

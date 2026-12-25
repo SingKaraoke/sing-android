@@ -162,7 +162,7 @@ private fun StageLyrics(vm: PadViewModel, wide: Boolean, visible: Boolean) {
         return onlyMine && myVoice != null && agent != myVoice && l?.agents?.firstOrNull { it.id == agent }?.isGroup != true
     }
     if (!visible) return
-    if (l != null && l.lines.isNotEmpty()) LyricsStage(l, vm::songSeconds, size, voices = names || myVoice != null, faded = ::other)
+    if (l != null && l.lines.isNotEmpty()) LyricsStage(l, vm::songSeconds, size, voices = names || myVoice != null || np.entry?.battle == true, faded = ::other)
     else Text(np.currentLine ?: "♪", style = LyricStyle.copy(fontSize = size, lineHeight = size * 1.2f), modifier = Modifier.fillMaxWidth())
 }
 
