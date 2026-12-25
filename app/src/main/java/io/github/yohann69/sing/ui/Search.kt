@@ -357,6 +357,7 @@ fun SongSheet(vm: PadViewModel, s: SongSummary, dismiss: () -> Unit) {
     var picked by remember { mutableStateOf(setOfNotNull(me)) }
     var editing by remember { mutableStateOf(false) }
     var battle by remember { mutableStateOf(false) }
+    var together by remember { mutableStateOf(false) }
     if (editing) SongSettingsDialog(vm, s.id) { editing = false }
     var correcting by remember { mutableStateOf(false) }
     if (correcting) SongInfoDialog(vm, s, { correcting = false }) { dismiss() }
@@ -390,9 +391,10 @@ fun SongSheet(vm: PadViewModel, s: SongSummary, dismiss: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     singers.forEach { x -> Chip(x.name, x.id in picked, color = hexColor(x.colorHex), leading = { if (x.id in picked) Icon(Icons.Rounded.Check, null, Modifier.size(22.dp)) else Face(x, 28) }) { picked = if (x.id in picked) picked - x.id else picked + x.id } }
                 }
-                if (picked.size >= 2) ToggleRow(tr("Battle: take turns, best score wins"), battle, icon = Icons.Rounded.EmojiEvents) { battle = it }
-                BigButton(tr("Add to queue"), Icons.Rounded.Add, Modifier.fillMaxWidth(), height = 76.dp) { vm.enqueue(s, picked.toList(), false, battle); dismiss() }
-                if (vm.canControlLive) SoftButton(tr("Play next"), Icons.Rounded.SkipNext, Modifier.fillMaxWidth(), height = 60.dp) { vm.enqueue(s, picked.toList(), true, battle); dismiss() }
+                if (picked.size >= 2) ToggleRow(tr("Battle: take turns, best score wins"), battle, icon = Icons.Rounded.EmojiEvents) { battle = it; if (it) together = false }
+                if (picked.size >= 2) ToggleRow(tr("Live battle: everyone sings together, each on their own mic"), together, icon = Icons.Rounded.BarChart) { together = it; if (it) battle = false }
+                BigButton(tr("Add to queue"), Icons.Rounded.Add, Modifier.fillMaxWidth(), height = 76.dp) { vm.enqueue(s, picked.toList(), false, battle, together); dismiss() }
+                if (vm.canControlLive) SoftButton(tr("Play next"), Icons.Rounded.SkipNext, Modifier.fillMaxWidth(), height = 60.dp) { vm.enqueue(s, picked.toList(), true, battle, together); dismiss() }
             }
         }
         if (wide) Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 36.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) { about(Modifier.weight(1f)); who(Modifier.weight(1f)) }

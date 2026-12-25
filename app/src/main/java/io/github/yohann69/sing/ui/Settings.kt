@@ -36,13 +36,14 @@ private enum class SettingsPage(val title: String, val detail: String, val icon:
     Party("Playback and queue", "Countdown, auto play, rotation, recording", Icons.Rounded.QueueMusic, true),
     Theme("Theme and TV extras", "Colors, song info, QR code", Icons.Rounded.Palette, true),
     Quiz("La Suite !", "Quiz des paroles : niveaux, jokers, juge, spectacle", Icons.Rounded.Quiz, true),
+    Show("Le Grand Show", "Relais, battle, blind test, soirée en équipes", Icons.Rounded.TheaterComedy, true),
     Owner("Owner area", "Storage, devices, processing, privacy", Icons.Rounded.Lock, true),
 }
 
 /** Settings grouped by topic; live tweaks stay in the stage's swipe-up panel. On a wide screen the topics stay on the left. */
 @Composable
-fun SettingsScreen(vm: PadViewModel, quizFirst: Boolean = false, close: () -> Unit, openPanel: ((LiveTab) -> Unit)?) {
-    var page by rememberSaveable { mutableStateOf(if (quizFirst) SettingsPage.Quiz else null) }
+fun SettingsScreen(vm: PadViewModel, quizFirst: Boolean = false, showFirst: Boolean = false, close: () -> Unit, openPanel: ((LiveTab) -> Unit)?) {
+    var page by rememberSaveable { mutableStateOf(if (quizFirst) SettingsPage.Quiz else if (showFirst) SettingsPage.Show else null) }
     if (isWide) {
         val shown = page ?: SettingsPage.Me
         Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 20.dp)) {
@@ -79,6 +80,7 @@ private fun SettingsPageContent(vm: PadViewModel, p: SettingsPage, openPanel: ((
             SettingsPage.Party -> partySection(vm)
             SettingsPage.Theme -> themeSection(vm)
             SettingsPage.Quiz -> quizSection(vm)
+            SettingsPage.Show -> showSection(vm)
             SettingsPage.Owner -> {}
         }
     }
@@ -289,6 +291,62 @@ private fun LazyListScope.themeSection(vm: PadViewModel) {
     tvToggle(vm, "Join QR code when idle", { it.showJoinQR }) { copy(showJoinQR = it) }
     tvToggle(vm, "Fun facts when idle", { it.showFunStats }) { copy(showFunStats = it) }
     tvToggle(vm, "Host pairing code in a corner", { it.showHostCode }) { copy(showHostCode = it) }
+}
+
+private fun LazyListScope.showSection(vm: PadViewModel) {
+    item {
+        val s = vm.watch { it.settings.show }
+        fun set(change: (io.github.yohann69.sing.protocol.ShowSettings) -> io.github.yohann69.sing.protocol.ShowSettings) = vm.updateSettings { it.copy(show = change(it.show)) }
+        @Composable fun n(label: (Int) -> String, v: Int, range: ClosedFloatingPointRange<Double>, step: Int = 1, put: (Int) -> Unit) =
+            SliderRow(label(v), v.toDouble(), range) { x -> put((x / step).roundToInt() * step) }
+        fun at(l: List<Int>, i: Int, v: Int) = List(4) { k -> if (k == i) v else l.getOrElse(k) { 0 } }
+        Column {
+            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("easy" to say("Facile"), "normal" to say("Normale"), "hard" to say("Difficile")).forEach { (k, l) -> Chip(l, s.difficulty == k) { set { it.copy(difficulty = k) } } }
+            }
+            n({ say("Prendre sa place : $it s") }, s.joinSeconds.toInt(), 0.0..120.0, 5) { v -> set { it.copy(joinSeconds = v.toDouble()) } }
+            n({ say("Résultats à l'écran : $it s") }, s.resultSeconds.toInt(), 4.0..60.0) { v -> set { it.copy(resultSeconds = v.toDouble()) } }
+            n({ say("Titre de chaque épreuve : $it s") }, s.titleSeconds.toInt(), 2.0..20.0) { v -> set { it.copy(titleSeconds = v.toDouble()) } }
+            n({ say("Volume des sons du show : $it %") }, (s.soundsVolume * 100).roundToInt(), 0.0..100.0, 5) { v -> set { it.copy(soundsVolume = v / 100.0) } }
+            Header(say("Le Relais"))
+            n({ if (it > 1) say("Au moins $it lignes par passage") else say("Au moins $it ligne par passage") }, s.relayMinLines, 1.0..6.0) { v -> set { it.copy(relayMinLines = v, relayMaxLines = maxOf(v, it.relayMaxLines)) } }
+            n({ if (it > 1) say("Au plus $it lignes par passage") else say("Au plus $it ligne par passage") }, s.relayMaxLines, 1.0..8.0) { v -> set { it.copy(relayMaxLines = v, relayMinLines = minOf(v, it.relayMinLines)) } }
+            n({ say("Prévenir $it s avant") }, s.relayAnnounceSeconds.toInt(), 1.0..8.0) { v -> set { it.copy(relayAnnounceSeconds = v.toDouble()) } }
+            n({ say("Micro ouvert $it ms autour du passage") }, s.relayGateMs, 0.0..1000.0, 50) { v -> set { it.copy(relayGateMs = v) } }
+            n({ if (it > 1) say("$it vies") else say("$it vie") }, s.relayLives, 1.0..9.0) { v -> set { it.copy(relayLives = v) } }
+            ToggleRow(say("Élimination : le moins juste sort à chaque tour"), s.relayElimination) { v -> set { it.copy(relayElimination = v) } }
+            Header(say("Blind test"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                io.github.yohann69.sing.protocol.BlindKind.entries.forEach { k ->
+                    val on = k.name in s.blindKinds
+                    // At least one kind stays on.
+                    Chip(k.title, on, k.icon) { val next = if (on) s.blindKinds - k.name else s.blindKinds + k.name; if (next.isNotEmpty()) set { it.copy(blindKinds = next) } }
+                }
+            }
+            n({ say("$it questions") }, s.blindQuestions, 3.0..30.0) { v -> set { it.copy(blindQuestions = v) } }
+            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(io.github.yohann69.sing.protocol.BlindAnswerMode.choices to say("Quatre choix"), io.github.yohann69.sing.protocol.BlindAnswerMode.buzzer to say("Buzzer")).forEach { (k, l) -> Chip(l, s.blindAnswer == k) { set { it.copy(blindAnswer = k) } } }
+            }
+            ToggleRow(say("Après un buzz, répondre à voix haute : l'hôte juge"), s.buzzerAloud) { v -> set { it.copy(buzzerAloud = v) } }
+            n({ say("$it s pour répondre") }, s.answerSeconds.toInt(), 5.0..60.0, 5) { v -> set { it.copy(answerSeconds = v.toDouble()) } }
+            n({ say("$it s après un buzz") }, s.buzzSeconds.toInt(), 3.0..30.0) { v -> set { it.copy(buzzSeconds = v.toDouble()) } }
+            n({ say("Une couche toutes les $it s") }, s.layerSeconds.toInt(), 2.0..15.0) { v -> set { it.copy(layerSeconds = v.toDouble()) } }
+            repeat(4) { i -> n({ say("Couche ${i + 1} : $it points") }, s.layerPoints.getOrElse(i) { 0 }, 0.0..2000.0, 100) { v -> set { it.copy(layerPoints = at(it.layerPoints, i, v)) } } }
+            n({ say("Riff de $it s") }, s.riffSeconds.toInt(), 2.0..6.0) { v -> set { it.copy(riffSeconds = v.toDouble()) } }
+            n({ say("Intro de $it s") }, s.introSeconds.toInt(), 3.0..20.0) { v -> set { it.copy(introSeconds = v.toDouble()) } }
+            n({ say("Voix de souris : +$it demi-tons") }, s.heliumSemitones, 4.0..12.0) { v -> set { it.copy(heliumSemitones = v) } }
+            n({ say("Musique derrière la voix de souris : $it %") }, (s.heliumBacking * 100).roundToInt(), 0.0..100.0, 5) { v -> set { it.copy(heliumBacking = v / 100.0) } }
+            n({ if (it > 1) say("Jusqu'à $it mots manquants") else say("Jusqu'à $it mot manquant") }, s.missingWordsMax, 1.0..3.0) { v -> set { it.copy(missingWordsMax = v) } }
+            n({ say("Bonus de série : $it points") }, s.streakBonus, 0.0..500.0, 50) { v -> set { it.copy(streakBonus = v) } }
+            ToggleRow(say("Chanter la suite pour doubler"), s.singToDouble) { v -> set { it.copy(singToDouble = v) } }
+            Header(say("La soirée en équipes"))
+            n({ say("$it minutes") }, s.eveningMinutes, 30.0..180.0, 15) { v -> set { it.copy(eveningMinutes = v) } }
+            repeat(4) { i -> n({ say("Place ${i + 1} : $it points de show") }, s.rankPoints.getOrElse(i) { 0 }, 0.0..50.0) { v -> set { it.copy(rankPoints = at(it.rankPoints, i, v)) } } }
+            ToggleRow(say("La finale compte double"), s.finaleDouble) { v -> set { it.copy(finaleDouble = v) } }
+            n({ say("Blind test de la soirée : $it questions") }, s.eveningQuestions, 1.0..20.0) { v -> set { it.copy(eveningQuestions = v) } }
+            n({ say("La Suite ! : $it manches") }, s.ensembleRounds, 1.0..10.0) { v -> set { it.copy(ensembleRounds = v) } }
+        }
+    }
 }
 
 private fun LazyListScope.quizSection(vm: PadViewModel) {

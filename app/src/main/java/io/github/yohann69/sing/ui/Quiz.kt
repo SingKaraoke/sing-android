@@ -27,8 +27,9 @@ import io.github.yohann69.sing.say
 import io.github.yohann69.sing.protocol.*
 import io.github.yohann69.sing.watch
 
-val AppMode.title get() = if (this == AppMode.quiz) say("La Suite !") else say("Karaoké")
-val AppMode.icon: ImageVector get() = if (this == AppMode.quiz) Icons.Rounded.Quiz else Icons.Rounded.Mic
+val AppMode.title get() = when (this) { AppMode.quiz -> say("La Suite !"); AppMode.show -> say("Le Grand Show"); AppMode.karaoke -> say("Karaoké") }
+val AppMode.icon: ImageVector get() = when (this) { AppMode.quiz -> Icons.Rounded.Quiz; AppMode.show -> Icons.Rounded.TheaterComedy; AppMode.karaoke -> Icons.Rounded.Mic }
+val AppMode.color: Color get() = when (this) { AppMode.quiz -> Show.lilac; AppMode.show -> Show.mint; AppMode.karaoke -> Show.tangerine }
 
 val QuizFormat.title get() = when (this) {
     QuizFormat.match -> say("Le Match")
@@ -131,14 +132,14 @@ fun ModePickerScreen(vm: PadViewModel) {
         }
         val door = @Composable { m: AppMode, mod: Modifier ->
             val quiz = m == AppMode.quiz
-            val c = if (quiz) Show.lilac else Show.tangerine
+            val c = m.color
             Box(mod.press(ok, depth = 0.98f) { vm.setMode(m) }.clip(RoundedCornerShape(56.dp)).background(if (ok) c else Show.raised).drawBehind {
                 arches(true, Offset(size.width * (if (quiz) 0f else 1f), size.height), 0.62f, if (quiz) listOf(Show.butter, Show.night, Show.mint, Show.cream) else listOf(Show.cream, Show.butter, Show.night, Show.lilac))
             }.padding(if (wide) 40.dp else 24.dp)) {
                 Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(m.icon, null, Modifier.size(if (wide) 72.dp else 44.dp), tint = Show.ink)
-                    Text(m.title, color = Show.ink, style = if (wide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall, maxLines = 1)
-                    Text(if (quiz) say("Le quiz : chantez la suite des paroles") else say("Toute la bibliothèque, paroles synchronisées"), color = Show.ink, style = MaterialTheme.typography.titleMedium)
+                    Text(m.title, color = Show.ink, style = if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineLarge, maxLines = 2)
+                    Text(when (m) { AppMode.quiz -> say("Le quiz : chantez la suite des paroles"); AppMode.show -> say("Relais, battle, blind test : la soirée en équipes"); AppMode.karaoke -> say("Toute la bibliothèque, paroles synchronisées") }, color = Show.ink, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

@@ -149,6 +149,7 @@ data class ShowBlindState(
     val singer: String? = null,
     val doubled: Boolean? = null,
     val words: List<String>? = null,
+    val expected: String? = null,
 )
 
 @Serializable

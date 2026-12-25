@@ -59,6 +59,7 @@ fun App(vm: PadViewModel, scan: () -> Unit) {
                 "connect" -> SingTheme(Room.Stage) { ConnectScreen(vm, scan) }
                 "mode" -> SingTheme(Room.Quiz) { ModePickerScreen(vm) }
                 "quiz" -> SingTheme(Room.Quiz) { QuizMain(vm) }
+                "show" -> SingTheme(Room.Games) { ShowMain(vm) }
                 else -> Main(vm)
             }
         }
@@ -93,6 +94,7 @@ fun ShowFrame(vm: PadViewModel, mode: AppMode, items: List<NavItem>, selected: S
     val me by vm.singerId.collectAsState()
     val singer = vm.watch(me) { st -> st.singers.firstOrNull { it.id == me } }
     var asking by remember { mutableStateOf<AppMode?>(null) }
+    var choosing by remember { mutableStateOf(false) }
     if (isWide) Row(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(Modifier.width(112.dp).fillMaxHeight().padding(start = 16.dp, top = 20.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             ModeSwitch(mode, vm.canControlLive) { asking = it }
@@ -104,7 +106,7 @@ fun ShowFrame(vm: PadViewModel, mode: AppMode, items: List<NavItem>, selected: S
         Box(Modifier.weight(1f).fillMaxHeight(), content = content)
     } else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SoftButton(mode.title, mode.icon, enabled = vm.canControlLive) { asking = if (mode == AppMode.quiz) AppMode.karaoke else AppMode.quiz }
+            SoftButton(mode.title, mode.icon, enabled = vm.canControlLive) { choosing = true }
             Spacer(Modifier.weight(1f))
             if (singer != null) Face(singer, 48, Modifier.press(onClick = pickSinger)) else RoundButton(Icons.Rounded.PersonAdd, tr("Who's singing?"), size = 48.dp, onClick = pickSinger)
         }
@@ -113,8 +115,14 @@ fun ShowFrame(vm: PadViewModel, mode: AppMode, items: List<NavItem>, selected: S
             items.forEach { NavButton(it, it.id == selected, 60.dp) { onSelect(it.id) } }
         }
     }
+    if (choosing) androidx.compose.ui.window.Dialog({ choosing = false }) {
+        HideSystemBars()
+        Block(corner = 40.dp, padding = 20.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { AppMode.entries.forEach { m -> BigButton(m.title, m.icon, Modifier.fillMaxWidth(), 72.dp, m.color, m != mode) { choosing = false; vm.setMode(m) } } }
+        }
+    }
     asking?.let { m ->
-        AskDialog(if (m == AppMode.quiz) say("Passer à La Suite !") else say("Passer au karaoké"), say("Tous les écrans changent de mode."), say("On y va"), m.icon, if (m == AppMode.quiz) Show.lilac else Show.tangerine, { asking = null }) { vm.setMode(m) }
+        AskDialog(when (m) { AppMode.quiz -> say("Passer à La Suite !"); AppMode.show -> say("Passer au Grand Show"); AppMode.karaoke -> say("Passer au karaoké") }, say("Tous les écrans changent de mode."), say("On y va"), m.icon, m.color, { asking = null }) { vm.setMode(m) }
     }
 }
 
@@ -123,11 +131,11 @@ private fun ModeSwitch(mode: AppMode, enabled: Boolean, pick: (AppMode) -> Unit)
     Column(Modifier.clip(RoundedCornerShape(36.dp)).background(Show.deep).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         AppMode.entries.forEach { m ->
             val on = m == mode
-            Column(Modifier.width(84.dp).press(enabled && !on) { pick(m) }.clip(RoundedCornerShape(30.dp)).background(if (on) (if (m == AppMode.quiz) Show.lilac else Show.tangerine) else Color.Transparent).padding(vertical = 10.dp),
+            Column(Modifier.width(84.dp).press(enabled && !on) { pick(m) }.clip(RoundedCornerShape(30.dp)).background(if (on) m.color else Color.Transparent).padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 val ink = if (on) Show.ink else Show.muted
                 Icon(m.icon, null, Modifier.size(28.dp), tint = ink)
-                Text(m.title, color = ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(m.title, Modifier.padding(horizontal = 8.dp), color = ink, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, textAlign = TextAlign.Center)
             }
         }
     }

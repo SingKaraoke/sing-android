@@ -232,6 +232,9 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setMode(mode: AppMode) = quiz(ClientMessage.setMode(mode))
+    /** A game that is sung turns this device's mic on, and off again when the show is over. */
+    fun showMicOn() { if (!_phoneMicOn.value) { quizTurnedMicOn = true; setPhoneMic(true) } }
+    suspend fun showLibrary(): io.github.yohann69.sing.protocol.ShowLibrary? = runCatching { client?.showLibrary() }.getOrNull()
     suspend fun quizStats(): QuizStats? = runCatching { client?.quizStats() }.getOrNull()
     private val _update = MutableStateFlow<String?>(null)
     /** Set when the Mac runs a newer Sing! than this app. */
@@ -443,8 +446,8 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun handle(m: ServerMessage) {
         when (m) {
-            is ServerMessage.State -> { _state.value = m.state; guestsLive = m.state.settings.privacy.guestsControlLive; refreshLyrics(); notifier.update(m.state, _singer.value, true); syncPhoneMic(); restorePhoneMic(m.state)
-                if (quizTurnedMicOn && m.state.mode != AppMode.quiz) { quizTurnedMicOn = false; setPhoneMic(false) }
+            is ServerMessage.State -> { _state.value = m.state; guestsLive = m.state.settings.privacy.guestsControlLive; if (m.state.show?.phase != io.github.yohann69.sing.protocol.ShowPhase.singing && m.state.liveBattle == null) _showScores.value = null; refreshLyrics(); notifier.update(m.state, _singer.value, true); syncPhoneMic(); restorePhoneMic(m.state)
+                if (quizTurnedMicOn && m.state.mode != AppMode.quiz && m.state.mode != AppMode.show) { quizTurnedMicOn = false; setPhoneMic(false) }
             }
             is ServerMessage.Position -> _state.update { it.copy(nowPlaying = it.nowPlaying.copy(positionMs = m.positionMs, positionAt = m.at)) }
             is ServerMessage.Progress -> _state.update {
@@ -519,10 +522,10 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     val again: StateFlow<Again?> = _again.asStateFlow()
     fun dismissAgain() { _again.value = null }
 
-    fun enqueue(song: SongSummary, singers: List<Long>, playNext: Boolean, battle: Boolean = false) {
+    fun enqueue(song: SongSummary, singers: List<Long>, playNext: Boolean, battle: Boolean = false, together: Boolean = false) {
         val place = _state.value.queue.indexOfFirst { it.song.id == song.id }
-        if (place < 0) return addToQueue(song, singers, playNext, battle)
-        _again.value = Again(song, place + 1, _state.value.queue[place].singers.joinToString(" & ") { it.name }) { addToQueue(song, singers, playNext, battle) }
+        if (place < 0) return addToQueue(song, singers, playNext, battle, together)
+        _again.value = Again(song, place + 1, _state.value.queue[place].singers.joinToString(" & ") { it.name }) { addToQueue(song, singers, playNext, battle, together) }
     }
 
     fun seek(ms: Long) {
@@ -539,8 +542,8 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { client?.removeSong(id) }.onSuccess { showToast("Song removed from the library") }.onFailure { showToast(reason(it, "Could not remove the song")) }
     }
 
-    private fun addToQueue(song: SongSummary, singers: List<Long>, playNext: Boolean, battle: Boolean) {
-        if (!send(ClientMessage.enqueue(song.id, singers, playNext, battle && singers.size >= 2))) return
+    private fun addToQueue(song: SongSummary, singers: List<Long>, playNext: Boolean, battle: Boolean, together: Boolean) {
+        if (!send(ClientMessage.enqueue(song.id, singers, playNext, battle && singers.size >= 2, together && singers.size >= 2))) return
         showToast(if (playNext) "${song.title} plays next" else "${song.title} added to the queue")
     }
 

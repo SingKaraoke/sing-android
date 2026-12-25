@@ -57,7 +57,7 @@ object Show {
 }
 
 /** Each part of the app has its own colour; everything else about it is shared. */
-enum class Room(val accent: Color) { Stage(Show.tangerine), Search(Show.butter), Tonight(Show.mint), Stats(Show.tangerine), Quiz(Show.lilac), Settings(Show.cream) }
+enum class Room(val accent: Color) { Stage(Show.tangerine), Search(Show.butter), Tonight(Show.mint), Stats(Show.tangerine), Quiz(Show.lilac), Settings(Show.cream), Games(Show.mint) }
 
 private fun flex(weight: Int, width: Float, real: Int = weight) =
     Font(R.font.roboto_flex, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(real), FontVariation.width(width)))
