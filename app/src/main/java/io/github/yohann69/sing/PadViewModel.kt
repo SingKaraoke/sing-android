@@ -310,7 +310,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     var client: SingClient? = null
         private set
     private var live: Job? = null
-    private var lyricsFor: Pair<Long, Int>? = null
+    private var lyricsFor: Triple<Long, String, Int>? = null
 
 
     private fun loadSaved(): Saved? {
@@ -462,7 +462,8 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
     private fun refreshLyrics() {
         val np = _state.value.nowPlaying
         val id = np.entry?.song?.id
-        val key = id?.let { it to np.lyricOffsetMs }
+        // Per performance, not per song: a battle shares the lines out between its singers.
+        val key = np.entry?.let { Triple(it.song.id, it.id, np.lyricOffsetMs) }
         if (key == lyricsFor) return
         if (id != lyricsFor?.first) _lyrics.value = null
         lyricsFor = key
