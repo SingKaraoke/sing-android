@@ -197,6 +197,10 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
         phoneMic.stop(); super.onCleared()
     }
 
+    private val _showScores = MutableStateFlow<io.github.yohann69.sing.protocol.ShowScores?>(null)
+    /** The live ranking of a battle, fresher than the one in the state. */
+    val showScores: StateFlow<io.github.yohann69.sing.protocol.ShowScores?> = _showScores.asStateFlow()
+
     // MARK: La Suite !
 
     private val _quizTranscripts = MutableStateFlow<Map<String, QuizTranscript>>(emptyMap())
@@ -455,6 +459,7 @@ class PadViewModel(app: Application) : AndroidViewModel(app) {
             is ServerMessage.Hello -> afterConnect()
             is ServerMessage.Meter -> { _meters.value = m.levels; _sourceLevels.value = m.sources }
             is ServerMessage.LivePitch -> _myLiveScore.value = m.voices.firstOrNull { it.id == mySourceId }?.score
+            is ServerMessage.Scores -> _showScores.value = m.scores
             is ServerMessage.Transcript -> _quizTranscripts.update { it + (m.transcript.playerID to m.transcript) }
         }
     }

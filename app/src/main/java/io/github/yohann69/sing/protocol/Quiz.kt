@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /** "La Suite !", the lyrics quiz. Mirrors SingCore/Models/Quiz.swift; see protocol/lyrics-quiz.md in sing-apple. */
 
 @Serializable
-enum class AppMode { karaoke, quiz }
+enum class AppMode { karaoke, quiz, show }
 
 @Serializable
 enum class QuizFormat { match, parcours, duel, ensemble, entrainement;

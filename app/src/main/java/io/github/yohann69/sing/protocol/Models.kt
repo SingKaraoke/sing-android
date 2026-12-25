@@ -95,6 +95,8 @@ data class QueueEntry(
     val estimatedStart: Double? = null,
     /** Set when the singers compete on this song. */
     val battle: Boolean? = null,
+    /** Everyone sings the whole song at the same time, each on their own mic. */
+    val liveBattle: Boolean? = null,
 )
 
 @Serializable
@@ -243,6 +245,7 @@ data class SingSettings(
     val privacy: PrivacySettings = PrivacySettings(),
     val locks: Map<String, String> = emptyMap(),
     val quiz: QuizSettings = QuizSettings(),
+    val show: ShowSettings = ShowSettings(),
 )
 
 @Serializable
@@ -394,6 +397,10 @@ data class LiveState(
     val quiz: QuizState? = null,
     /** Always sent by Macs that know the quiz. */
     val quizResumable: Boolean? = null,
+    val show: ShowState? = null,
+    /** Always sent by Macs that know Le Grand Show. */
+    val showResumable: Boolean? = null,
+    val liveBattle: ShowScores? = null,
 ) {
     fun preparing(id: Long): Double? = preparingByID[id.toString()]
 
@@ -541,6 +548,8 @@ sealed interface ServerMessage {
     data class LivePitch(val points: List<List<Double>>, val score: Int?, val voices: List<LiveVoiceFrame>) : ServerMessage
     /** What the Mac hears a quiz player answer. */
     data class Transcript(val transcript: QuizTranscript) : ServerMessage
+    /** The live ranking of a battle. */
+    data class Scores(val scores: ShowScores) : ServerMessage
 
     companion object {
         @Serializable private data class HelloData(val server: ServerInfo, val role: PadRole, val padID: String)
@@ -567,6 +576,7 @@ sealed interface ServerMessage {
                     "meter" -> j.decodeFromJsonElement<MeterData>(data).let { Meter(it.levels, it.sources ?: emptyMap()) }
                     "livePitch" -> j.decodeFromJsonElement<LivePitchData>(data).let { LivePitch(it.points, it.score, it.voices) }
                     "quizTranscript" -> Transcript(j.decodeFromJsonElement(data))
+                    "showScores" -> Scores(j.decodeFromJsonElement(data))
                     else -> null
                 }
             }.getOrNull()
@@ -581,8 +591,8 @@ object ClientMessage {
     private inline fun <reified T> enc(v: T) = SingProtocol.json.encodeToJsonElement(v)
 
     fun auth(token: String) = msg("auth", buildJsonObject { put("token", token) })
-    fun enqueue(songID: Long, singerIDs: List<Long>, playNext: Boolean, battle: Boolean = false) =
-        msg("enqueue", buildJsonObject { put("songID", songID); put("singerIDs", enc(singerIDs)); put("playNext", playNext); if (battle) put("battle", true) })
+    fun enqueue(songID: Long, singerIDs: List<Long>, playNext: Boolean, battle: Boolean = false, liveBattle: Boolean = false) =
+        msg("enqueue", buildJsonObject { put("songID", songID); put("singerIDs", enc(singerIDs)); put("playNext", playNext); if (battle) put("battle", true); if (liveBattle) put("liveBattle", true) })
     fun deviceStatus(battery: Double?) = msg("deviceStatus", buildJsonObject { battery?.let { put("battery", it) } })
     fun setLoop(startMs: Int?, endMs: Int?) = msg("setLoop", buildJsonObject { startMs?.let { put("startMs", it) }; endMs?.let { put("endMs", it) } })
     fun remove(entryID: String) = msg("remove", buildJsonObject { put("entryID", entryID) })
@@ -617,6 +627,21 @@ object ClientMessage {
     fun quizControl(command: QuizCommand) = msg("quizControl", buildJsonObject { put("command", command.name) })
     fun quizClaim(playerID: String) = msg("quizClaim", buildJsonObject { put("playerID", playerID) })
     fun quizVoice(volume: Double) = msg("quizVoice", buildJsonObject { put("volume", volume) })
+
+    fun showStart(setup: ShowSetup) = msg("showStart", enc(setup))
+    fun showResume() = msg("showResume", buildJsonObject {})
+    fun showJoin(playerID: String? = null, singerID: Long? = null, name: String? = null, teamID: String? = null) =
+        msg("showJoin", buildJsonObject { playerID?.let { put("playerID", it) }; singerID?.let { put("singerID", it) }; name?.let { put("name", it) }; teamID?.let { put("teamID", it) } })
+    fun showLeave(playerID: String) = msg("showLeave", buildJsonObject { put("playerID", playerID) })
+    fun showTeam(playerID: String, teamID: String) = msg("showTeam", buildJsonObject { put("playerID", playerID); put("teamID", teamID) })
+    fun showAnswer(choice: Int, playerID: String?, index: Int) = msg("showAnswer", buildJsonObject { put("choice", choice); playerID?.let { put("playerID", it) }; put("index", index) })
+    /** [at]: when the button was pressed, on the Mac's clock. */
+    fun showBuzz(at: Long, playerID: String?, index: Int) = msg("showBuzz", buildJsonObject { put("at", at); playerID?.let { put("playerID", it) }; put("index", index) })
+    fun showJudge(right: Boolean) = msg("showJudge", buildJsonObject { put("right", right) })
+    fun showSing(yes: Boolean, playerID: String?) = msg("showSing", buildJsonObject { put("yes", yes); playerID?.let { put("playerID", it) } })
+    fun showControl(command: ShowCommand) = msg("showControl", buildJsonObject { put("command", command.name) })
+    fun showProgram(action: String, segmentID: String? = null, toIndex: Int? = null, kind: ShowSegmentKind? = null) =
+        msg("showProgram", buildJsonObject { put("action", action); segmentID?.let { put("segmentID", it) }; toIndex?.let { put("toIndex", it) }; kind?.let { put("kind", it.name) } })
 }
 
 fun JsonObject.str(key: String) = this[key]?.jsonPrimitive?.content
