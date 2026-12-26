@@ -10,7 +10,7 @@ Needs the Android SDK (platform 37) and a JDK 17+ (Android Studio's bundled one 
 ./gradlew assembleRelease
 ```
 
-The APK lands in `app/build/outputs/apk/release/`. Install it with `adb install` or by opening it on the device; no Play Store needed.
+The APK lands in `app/build/outputs/apk/release/`. If the path of the repo contains a `!`, which the Kotlin compiler cannot read, it lands in `~/Library/Caches/sing-android/sing-android/app/outputs/apk/release/` instead. Install it with `adb install` or by opening it on the device; no Play Store needed.
 
 `./gradlew testDebugUnitTest` runs the contract tests against payloads recorded from a real Mac.
 
